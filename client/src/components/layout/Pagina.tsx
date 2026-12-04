@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import Header from './Header/Header';
 
 // Fondo: aurora índigo + malla técnica. Va detrás del contenido (el contenedor es "isolate").
@@ -12,10 +13,18 @@ export const Fondo = () => (
 );
 
 const Pie = () => (
-  <footer className="mt-24 border-t border-brand/10 px-6 py-8 text-[0.9rem] text-tinta-suave">
-    <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3">
-      <span className="font-display font-bold text-tinta">reserbus</span>
-      <span>Proyecto académico PUCP. Los datos y usuarios son de prueba.</span>
+  <footer className="mt-24 border-t border-brand/10 px-4 py-8 text-[0.9rem] text-tinta-suave sm:px-6">
+    <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <span className="flex items-center gap-2.5">
+        <img src="/RB_LogoWhite.png" alt="" className="h-7 w-7 rounded-lg bg-brand p-0.5" />
+        <span className="font-display font-bold text-tinta">reserbus</span>
+        <span className="hidden sm:inline">· Pasajes de bus en todo el Perú</span>
+      </span>
+      <nav aria-label="Enlaces del pie" className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <Link to="/terminos" className="py-2 text-tinta-suave no-underline transition-colors hover:text-brand">Términos y condiciones</Link>
+        <a href="/#contacto" className="py-2 text-tinta-suave no-underline transition-colors hover:text-brand">Contacto</a>
+        <span>© {new Date().getFullYear()} Reserbus</span>
+      </nav>
     </div>
   </footer>
 );

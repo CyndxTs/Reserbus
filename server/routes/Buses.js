@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { Op } = require('sequelize');
+const { paginacion, busqueda, sqlPagina, codigoRuta } = require('../lib/paginacion');
 const { Bus, TipoBus, Servicio } = require('../models');
 const { requireAuth, requireRol } = require('../middleware/auth');
 const { requerir, propio } = require('../lib/errores');
@@ -9,8 +11,16 @@ router.use(requireAuth, requireRol('EMPRESA'));
 
 const completo = { include: [{ model: TipoBus }, { model: Servicio, as: 'servicios', through: { attributes: [] } }] };
 
+// ?q=placa &estado=ACTIVO|INACTIVO &id_tipo_bus= &limite=30 &desde=0
 router.get('/', async (req, res) => {
-  res.json(await Bus.findAll({ where: { id_empresa: req.auth.id_empresa }, ...completo, order: [['id', 'ASC']] }));
+  const { q, estado, id_tipo_bus } = req.query;
+  const where = {
+    id_empresa: req.auth.id_empresa,
+    ...(q && { placa: { [Op.iLike]: `%${String(q).trim()}%` } }),
+    ...(estado && { activo: estado === 'ACTIVO' }),
+    ...(id_tipo_bus && { id_tipo_bus: Number(id_tipo_bus) }),
+  };
+  res.json(await Bus.findAll({ where, ...completo, order: [['id', 'ASC']], ...(paginacion(req) || {}) }));
 });
 
 // { placa, id_tipo_bus, servicios: [id_servicio, ...] }

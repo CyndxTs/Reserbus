@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, LogOut, Ticket, UserRound } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, LogOut, Ticket, UserRound } from 'lucide-react';
 import { useClient } from '../../../features/auth/ClientContext';
 import { formattedClientName } from '../../../features/auth/utils/ClientUtil';
 import AuthModals, { AuthMode } from '../../../features/auth/components/AuthModals/AuthModals';
 import { btnPrimario } from '../../../lib/estilos';
+import { useTareas } from '../../../features/tareas/TareasContext';
 
 const item =
   'flex w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-2.5 text-left text-[0.95rem] font-semibold text-tinta transition hover:bg-brand-soft [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-brand';
@@ -13,7 +14,8 @@ const item =
 // Barra flotante de vidrio: logo a la izquierda, cuenta a la derecha
 const Header = () => {
   const navigate = useNavigate();
-  const { client, clientType, logout } = useClient();
+  const { client, clientType } = useClient();
+  const { cerrarSesion } = useTareas();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [authEmail, setAuthEmail] = useState('');
@@ -30,7 +32,7 @@ const Header = () => {
   }, [menuAbierto]);
 
   const ir = (path: string) => { setMenuAbierto(false); navigate(path); };
-  const handleSignOut = async () => { await logout(); ir('/'); };
+  const handleSignOut = () => { setMenuAbierto(false); cerrarSesion(() => navigate('/')); };
   const handleLogoClick = () => {
     if (clientType === 'ADMINISTRADOR') navigate('/admin');
     else if (clientType === 'EMPRESA') navigate('/empresa');
@@ -48,11 +50,6 @@ const Header = () => {
           </button>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {clientType === 'VIAJERO' && (
-              <button type="button" onClick={() => ir('/mis-viajes')} className="hidden cursor-pointer items-center gap-2 rounded-xl border-0 bg-transparent px-3 py-2 text-[0.95rem] font-semibold text-tinta-suave transition hover:bg-brand-soft hover:text-brand sm:flex">
-                <Ticket className="h-4 w-4" /> Mis viajes
-              </button>
-            )}
             {!client ? (
               <>
                 <button type="button" onClick={() => setAuthMode('signup')} className="hidden cursor-pointer rounded-xl border-0 bg-transparent px-3 py-2 text-[0.95rem] font-semibold text-tinta-suave transition hover:text-brand sm:block">
@@ -81,6 +78,9 @@ const Header = () => {
                           <button role="menuitem" className={item} onClick={() => ir('/mi-cuenta')}><UserRound /> Mi cuenta</button>
                           <button role="menuitem" className={item} onClick={() => ir('/mis-viajes')}><Ticket /> Mis viajes</button>
                         </>
+                      )}
+                      {(clientType === 'ADMINISTRADOR' || clientType === 'EMPRESA') && (
+                        <button role="menuitem" className={item} onClick={() => ir(clientType === 'ADMINISTRADOR' ? '/admin' : '/empresa')}><LayoutDashboard /> Ir a mi panel</button>
                       )}
                       <button role="menuitem" className={item} onClick={handleSignOut}><LogOut /> Cerrar sesión</button>
                     </motion.div>

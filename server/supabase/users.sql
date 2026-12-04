@@ -1,19 +1,17 @@
 -- =====================================================================
--- RESERBUS · USERS (DML)
--- Administrador, empresas, trabajadores administrativos, choferes y viajeros.
+-- RESERBUS · USERS (DML)  ·  generado
+-- Administrador, empresas, trabajadores administrativos, choferes y viajeros de prueba.
 -- Correr DESPUÉS de schema.sql (las tablas deben existir y estar vacías).
 --
 --   Con acceso a la web (correo + contraseña 12345678, solo proyecto académico):
 --     administrador@reserbus.com
---     trabajador@reserbus.com ... trabajador5@reserbus.com   (uno por empresa)
---     viajero@reserbus.com ... viajero3@reserbus.com
---   Sin acceso a la web (sin correo ni contraseña): empresas y choferes.
---     La empresa es solo una fila en `empresa`.
---     El chofer necesita un auth_id porque trabajador.auth_id es NOT NULL en el DDL; se le crea un
---     usuario de Auth "vacío" (sin correo, sin contraseña) que nadie puede usar para entrar.
+--     trabajador@reserbus.com, trabajador2@reserbus.com ... trabajador12@reserbus.com   (uno por empresa)
+--     viajero@reserbus.com, viajero2@reserbus.com, viajero3@reserbus.com
+--   Sin acceso a la web: los choferes (326). NO tienen cuenta en Supabase Auth; su correo es solo
+--   un dato de contacto, así que pueden registrarse como viajeros con ese mismo correo.
 --
--- Este script es re-ejecutable: borra de auth.users solo los usuarios que él mismo creó
--- (marca raw_user_meta_data.seed = 'reserbus' o uno de los correos de abajo).
+-- Re-ejecutable: borra de auth.users solo las cuentas que él mismo creó
+-- (raw_user_meta_data.seed = 'reserbus' o uno de los correos de abajo).
 -- =====================================================================
 BEGIN;
 SET LOCAL search_path TO reserbus, extensions, public;   -- `extensions` = donde Supabase instala pgcrypto
@@ -23,10 +21,7 @@ SET LOCAL search_path TO reserbus, extensions, public;   -- `extensions` = donde
 -- ---------------------------------------------------------------------
 DELETE FROM auth.users
  WHERE raw_user_meta_data ->> 'seed' = 'reserbus'
-    OR email IN ('administrador@reserbus.com',
-                 'trabajador@reserbus.com',  'trabajador2@reserbus.com', 'trabajador3@reserbus.com',
-                 'trabajador4@reserbus.com', 'trabajador5@reserbus.com',
-                 'viajero@reserbus.com',     'viajero2@reserbus.com',    'viajero3@reserbus.com');
+    OR email IN ('administrador@reserbus.com', 'trabajador@reserbus.com', 'trabajador2@reserbus.com', 'trabajador3@reserbus.com', 'trabajador4@reserbus.com', 'trabajador5@reserbus.com', 'trabajador6@reserbus.com', 'trabajador7@reserbus.com', 'trabajador8@reserbus.com', 'trabajador9@reserbus.com', 'trabajador10@reserbus.com', 'trabajador11@reserbus.com', 'trabajador12@reserbus.com', 'viajero@reserbus.com', 'viajero2@reserbus.com', 'viajero3@reserbus.com');
 
 -- ---------------------------------------------------------------------
 -- 1. Empresas (no tienen cuenta)
@@ -36,63 +31,43 @@ INSERT INTO empresa (nombre) VALUES
   ('Expreso Altiplano'),
   ('Norte Express'),
   ('Sierra Central'),
-  ('Pacífico Sur');
+  ('Pacífico Sur'),
+  ('Selva Bus'),
+  ('Costa Azul'),
+  ('Ruta Inca'),
+  ('Amazonía Express'),
+  ('Cóndor Tours'),
+  ('Titicaca Bus'),
+  ('Libertadores');
 
 -- ---------------------------------------------------------------------
--- 2. Cuentas de Supabase Auth
---    clave = nombre interno para enlazar cuenta <-> perfil dentro de este script
+-- 2. Cuentas de Supabase Auth (solo quienes entran a la web)
 -- ---------------------------------------------------------------------
 CREATE TEMP TABLE _cuenta (
   clave   TEXT PRIMARY KEY,
-  correo  TEXT,                                  -- NULL = cuenta sin acceso (choferes)
+  correo  TEXT NOT NULL,
   uid     UUID NOT NULL DEFAULT gen_random_uuid()
 ) ON COMMIT DROP;
 
 INSERT INTO _cuenta (clave, correo) VALUES
-  ('admin',    'administrador@reserbus.com'),
-  ('trab1',    'trabajador@reserbus.com'),
-  ('trab2',    'trabajador2@reserbus.com'),
-  ('trab3',    'trabajador3@reserbus.com'),
-  ('trab4',    'trabajador4@reserbus.com'),
-  ('trab5',    'trabajador5@reserbus.com'),
+  ('admin', 'administrador@reserbus.com'),
+  ('trab1', 'trabajador@reserbus.com'),
+  ('trab2', 'trabajador2@reserbus.com'),
+  ('trab3', 'trabajador3@reserbus.com'),
+  ('trab4', 'trabajador4@reserbus.com'),
+  ('trab5', 'trabajador5@reserbus.com'),
+  ('trab6', 'trabajador6@reserbus.com'),
+  ('trab7', 'trabajador7@reserbus.com'),
+  ('trab8', 'trabajador8@reserbus.com'),
+  ('trab9', 'trabajador9@reserbus.com'),
+  ('trab10', 'trabajador10@reserbus.com'),
+  ('trab11', 'trabajador11@reserbus.com'),
+  ('trab12', 'trabajador12@reserbus.com'),
   ('viajero1', 'viajero@reserbus.com'),
   ('viajero2', 'viajero2@reserbus.com'),
   ('viajero3', 'viajero3@reserbus.com');
 
--- Choferes: clave interna, empresa, nombres, apellidos
-CREATE TEMP TABLE _chofer (clave TEXT PRIMARY KEY, empresa TEXT NOT NULL, nombres TEXT NOT NULL, apellidos TEXT NOT NULL) ON COMMIT DROP;
-INSERT INTO _chofer (clave, empresa, nombres, apellidos) VALUES
-    ('ch01', 'Transportes Andes', 'Carlos',   'Quispe Huamán'),
-    ('ch02', 'Transportes Andes', 'Jorge',    'Mamani Ccori'),
-    ('ch03', 'Transportes Andes', 'Luis',     'Ramírez Soto'),
-    ('ch04', 'Transportes Andes', 'Pedro',    'Flores Chávez'),
-    ('ch05', 'Transportes Andes', 'Walter',   'Condori Apaza'),
-    ('ch06', 'Transportes Andes', 'Raúl',     'Medina Paredes'),
-    ('ch07', 'Expreso Altiplano', 'Hugo',     'Mamani Quispe'),
-    ('ch08', 'Expreso Altiplano', 'Edgar',    'Ccama Yupanqui'),
-    ('ch09', 'Expreso Altiplano', 'Víctor',   'Huanca Salas'),
-    ('ch10', 'Expreso Altiplano', 'Ronald',   'Tito Mollo'),
-    ('ch11', 'Expreso Altiplano', 'Dante',    'Apaza Larico'),
-    ('ch12', 'Expreso Altiplano', 'Felipe',   'Cutipa Ramos'),
-    ('ch13', 'Norte Express',     'Manuel',   'Vásquez Rojas'),
-    ('ch14', 'Norte Express',     'Santos',   'Cruzado Díaz'),
-    ('ch15', 'Norte Express',     'Ernesto',  'Bances Silva'),
-    ('ch16', 'Norte Express',     'Marco',    'Alarcón Ruiz'),
-    ('ch17', 'Sierra Central',    'Alfredo',  'Poma Vilcahuamán'),
-    ('ch18', 'Sierra Central',    'Teodoro',  'Rojas Ñahui'),
-    ('ch19', 'Sierra Central',    'Nelson',   'Gutiérrez Rivera'),
-    ('ch20', 'Sierra Central',    'César',    'Torres Camayo'),
-    ('ch21', 'Pacífico Sur',      'Miguel',   'Castillo Vera'),
-    ('ch22', 'Pacífico Sur',      'Óscar',    'Paredes Linares'),
-    ('ch23', 'Pacífico Sur',      'Franco',   'Zegarra Bedoya'),
-    ('ch24', 'Pacífico Sur',      'Julio',    'Delgado Núñez'),
-    ('ch25', 'Pacífico Sur',      'Aldo',     'Choque Valdivia'),
-    ('ch26', 'Pacífico Sur',      'Renzo',    'Salazar Meza');
-
-INSERT INTO _cuenta (clave, correo) SELECT clave, NULL FROM _chofer;
-
--- auth.users: con correo -> cuenta normal confirmada (contraseña 12345678, bcrypt).
---             sin correo -> cuenta "vacía" (sin contraseña) que no puede iniciar sesión.
+-- Cuenta normal confirmada (contraseña 12345678, bcrypt).
 -- Los 4 campos '' evitan el error de GoTrue "converting NULL to string" al iniciar sesión.
 INSERT INTO auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -100,10 +75,8 @@ INSERT INTO auth.users (
   confirmation_token, recovery_token, email_change_token_new, email_change
 )
 SELECT '00000000-0000-0000-0000-000000000000', c.uid, 'authenticated', 'authenticated',
-       c.correo,
-       CASE WHEN c.correo IS NOT NULL THEN crypt('12345678', gen_salt('bf')) END,
-       CASE WHEN c.correo IS NOT NULL THEN now() END,
-       CASE WHEN c.correo IS NOT NULL THEN '{"provider":"email","providers":["email"]}'::jsonb ELSE '{}'::jsonb END,
+       c.correo, crypt('12345678', gen_salt('bf')), now(),
+       '{"provider":"email","providers":["email"]}'::jsonb,
        jsonb_build_object('seed', 'reserbus'),
        now(), now(), '', '', '', ''
   FROM _cuenta c;
@@ -113,8 +86,7 @@ INSERT INTO auth.identities (id, user_id, provider_id, identity_data, provider, 
 SELECT gen_random_uuid(), c.uid, c.uid::text,
        jsonb_build_object('sub', c.uid::text, 'email', c.correo, 'email_verified', true, 'phone_verified', false),
        'email', now(), now(), now()
-  FROM _cuenta c
- WHERE c.correo IS NOT NULL;
+  FROM _cuenta c;
 
 -- ---------------------------------------------------------------------
 -- 3. Perfiles
@@ -122,34 +94,367 @@ SELECT gen_random_uuid(), c.uid, c.uid::text,
 INSERT INTO administrador (auth_id, nombres, apellidos)
 SELECT uid, 'Administrador', 'Reserbus' FROM _cuenta WHERE clave = 'admin';
 
--- Un trabajador ADMINISTRATIVO por empresa
+-- Un trabajador ADMINISTRATIVO por empresa (trabajador@ = Transportes Andes)
 INSERT INTO trabajador (auth_id, id_empresa, tipo, nombres, apellidos)
 SELECT c.uid, e.id, 'ADMINISTRATIVO', v.nombres, v.apellidos
   FROM (VALUES
-    ('trab1', 'Transportes Andes', 'Ana',     'Andía Rivas'),
-    ('trab2', 'Expreso Altiplano', 'Alba',    'Aguilar Mendoza'),
-    ('trab3', 'Norte Express',     'Nancy',   'Neyra Carranza'),
-    ('trab4', 'Sierra Central',    'Silvia',  'Salcedo Lazo'),
-    ('trab5', 'Pacífico Sur',      'Patricia','Pinto Cáceres')
+    ('trab1', 'Transportes Andes', 'Ana', 'Andía Rivas'),
+    ('trab2', 'Expreso Altiplano', 'Alba', 'Aguilar Mendoza'),
+    ('trab3', 'Norte Express', 'Nancy', 'Neyra Carranza'),
+    ('trab4', 'Sierra Central', 'Silvia', 'Salcedo Lazo'),
+    ('trab5', 'Pacífico Sur', 'Patricia', 'Pinto Cáceres'),
+    ('trab6', 'Selva Bus', 'Sandra', 'Soto Lozada'),
+    ('trab7', 'Costa Azul', 'Carmen', 'Cornejo Vela'),
+    ('trab8', 'Ruta Inca', 'Inés', 'Ibarra Puma'),
+    ('trab9', 'Amazonía Express', 'Amelia', 'Aranda Ruiz'),
+    ('trab10', 'Cóndor Tours', 'Celia', 'Collazos Tello'),
+    ('trab11', 'Titicaca Bus', 'Teresa', 'Tapia Gálvez'),
+    ('trab12', 'Libertadores', 'Liliana', 'Llanos Ortiz')
   ) AS v (clave, empresa, nombres, apellidos)
   JOIN _cuenta c ON c.clave = v.clave
   JOIN empresa e ON e.nombre = v.empresa;
 
--- Choferes (trabajador tipo CHOFER, cuenta sin acceso)
-INSERT INTO trabajador (auth_id, id_empresa, tipo, nombres, apellidos)
-SELECT c.uid, e.id, 'CHOFER', h.nombres, h.apellidos
-  FROM _chofer h
-  JOIN _cuenta c ON c.clave = h.clave
-  JOIN empresa e ON e.nombre = h.empresa
- ORDER BY h.clave;
-
-INSERT INTO viajero (auth_id, nombres, apellidos)
-SELECT c.uid, v.nombres, v.apellidos
+-- Choferes: SIN cuenta de acceso (auth_id NULL). Correo y teléfono solo como datos de contacto.
+INSERT INTO trabajador (id_empresa, tipo, nombres, apellidos, correo_electronico, id_pais, telefono)
+SELECT e.id, 'CHOFER', v.nombres, v.apellidos, v.correo, NULL, NULL
   FROM (VALUES
-    ('viajero1', 'Vera',    'Valdez Prado'),
-    ('viajero2', 'Vicente', 'Vargas Lozano'),
-    ('viajero3', 'Valeria', 'Vega Montes')
-  ) AS v (clave, nombres, apellidos)
+    ('Transportes Andes', 'Carlos', 'Quispe Flores', 'carlos.quispe1@choferes.reserbus.com'),
+    ('Transportes Andes', 'Edgar', 'Ramírez Salas', 'edgar.ramirez2@choferes.reserbus.com'),
+    ('Transportes Andes', 'Ernesto', 'Apaza Choque', 'ernesto.apaza3@choferes.reserbus.com'),
+    ('Transportes Andes', 'Óscar', 'Huanca Bedoya', 'oscar.huanca4@choferes.reserbus.com'),
+    ('Transportes Andes', 'Elmer', 'Poma Flores', 'elmer.poma5@choferes.reserbus.com'),
+    ('Transportes Andes', 'Néstor', 'Choque Salas', 'nestor.choque6@choferes.reserbus.com'),
+    ('Transportes Andes', 'Yuri', 'Larico Choque', 'yuri.larico7@choferes.reserbus.com'),
+    ('Transportes Andes', 'Jorge', 'Camayo Bedoya', 'jorge.camayo8@choferes.reserbus.com'),
+    ('Transportes Andes', 'Víctor', 'Sánchez Flores', 'victor.sanchez9@choferes.reserbus.com'),
+    ('Transportes Andes', 'Marco', 'Mamani Salas', 'marco.mamani10@choferes.reserbus.com'),
+    ('Transportes Andes', 'Franco', 'Chávez Choque', 'franco.chavez11@choferes.reserbus.com'),
+    ('Transportes Andes', 'Germán', 'Ccori Bedoya', 'german.ccori12@choferes.reserbus.com'),
+    ('Transportes Andes', 'Pablo', 'Cruzado Flores', 'pablo.cruzado13@choferes.reserbus.com'),
+    ('Transportes Andes', 'Zenón', 'Gutiérrez Salas', 'zenon.gutierrez14@choferes.reserbus.com'),
+    ('Transportes Andes', 'Luis', 'Salazar Choque', 'luis.salazar15@choferes.reserbus.com'),
+    ('Transportes Andes', 'Ronald', 'Cutipa Bedoya', 'ronald.cutipa16@choferes.reserbus.com'),
+    ('Transportes Andes', 'Alfredo', 'Bedoya Flores', 'alfredo.bedoya17@choferes.reserbus.com'),
+    ('Transportes Andes', 'Julio', 'Ríos Salas', 'julio.rios18@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Hernán', 'Huamán Choque', 'hernan.huaman19@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Rubén', 'Rojas Bedoya', 'ruben.rojas20@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Rosa', 'Paredes Flores', 'rosa.paredes21@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Pedro', 'Díaz Salas', 'pedro.diaz22@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Dante', 'Castillo Choque', 'dante.castillo23@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Teodoro', 'Meza Bedoya', 'teodoro.meza24@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Aldo', 'Bances Flores', 'aldo.bances25@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Iván', 'Linares Salas', 'ivan.linares26@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Sergio', 'Cárdenas Choque', 'sergio.cardenas27@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Elena', 'Flores Bedoya', 'elena.flores28@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Walter', 'Vásquez Flores', 'walter.vasquez29@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Felipe', 'Medina Salas', 'felipe.medina30@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Nelson', 'Silva Choque', 'nelson.silva31@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Renzo', 'Zegarra Bedoya', 'renzo.zegarra32@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Jaime', 'Ticona Flores', 'jaime.ticona33@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Tomás', 'Vilca Salas', 'tomas.vilca34@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Maribel', 'Núñez Choque', 'maribel.nunez35@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Raúl', 'Arias Bedoya', 'raul.arias36@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Manuel', 'Condori Flores', 'manuel.condori37@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'César', 'Torres Salas', 'cesar.torres38@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Wilber', 'Salas Choque', 'wilber.salas39@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Leoncio', 'Alarcón Bedoya', 'leoncio.alarcon40@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Ulises', 'Delgado Flores', 'ulises.delgado41@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Gladys', 'Yupanqui Salas', 'gladys.yupanqui42@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Hugo', 'Ñahui Choque', 'hugo.nahui43@choferes.reserbus.com'),
+    ('Expreso Altiplano', 'Santos', 'Valdivia Bedoya', 'santos.valdivia44@choferes.reserbus.com'),
+    ('Norte Express', 'Miguel', 'Quispe Flores', 'miguel.quispe45@choferes.reserbus.com'),
+    ('Norte Express', 'Freddy', 'Ramírez Salas', 'freddy.ramirez46@choferes.reserbus.com'),
+    ('Norte Express', 'Mario', 'Apaza Choque', 'mario.apaza47@choferes.reserbus.com'),
+    ('Norte Express', 'Vidal', 'Huanca Bedoya', 'vidal.huanca48@choferes.reserbus.com'),
+    ('Norte Express', 'Carlos', 'Poma Flores', 'carlos.poma49@choferes.reserbus.com'),
+    ('Norte Express', 'Edgar', 'Choque Salas', 'edgar.choque50@choferes.reserbus.com'),
+    ('Norte Express', 'Ernesto', 'Larico Choque', 'ernesto.larico51@choferes.reserbus.com'),
+    ('Norte Express', 'Óscar', 'Camayo Bedoya', 'oscar.camayo52@choferes.reserbus.com'),
+    ('Norte Express', 'Elmer', 'Sánchez Flores', 'elmer.sanchez53@choferes.reserbus.com'),
+    ('Norte Express', 'Néstor', 'Mamani Salas', 'nestor.mamani54@choferes.reserbus.com'),
+    ('Norte Express', 'Yuri', 'Chávez Choque', 'yuri.chavez55@choferes.reserbus.com'),
+    ('Norte Express', 'Jorge', 'Ccori Bedoya', 'jorge.ccori56@choferes.reserbus.com'),
+    ('Norte Express', 'Víctor', 'Cruzado Flores', 'victor.cruzado57@choferes.reserbus.com'),
+    ('Norte Express', 'Marco', 'Gutiérrez Salas', 'marco.gutierrez58@choferes.reserbus.com'),
+    ('Norte Express', 'Franco', 'Salazar Choque', 'franco.salazar59@choferes.reserbus.com'),
+    ('Norte Express', 'Germán', 'Cutipa Bedoya', 'german.cutipa60@choferes.reserbus.com'),
+    ('Norte Express', 'Pablo', 'Bedoya Flores', 'pablo.bedoya61@choferes.reserbus.com'),
+    ('Norte Express', 'Zenón', 'Ríos Salas', 'zenon.rios62@choferes.reserbus.com'),
+    ('Norte Express', 'Luis', 'Huamán Choque', 'luis.huaman63@choferes.reserbus.com'),
+    ('Norte Express', 'Ronald', 'Rojas Bedoya', 'ronald.rojas64@choferes.reserbus.com'),
+    ('Norte Express', 'Alfredo', 'Paredes Flores', 'alfredo.paredes65@choferes.reserbus.com'),
+    ('Norte Express', 'Julio', 'Díaz Salas', 'julio.diaz66@choferes.reserbus.com'),
+    ('Norte Express', 'Hernán', 'Castillo Choque', 'hernan.castillo67@choferes.reserbus.com'),
+    ('Norte Express', 'Rubén', 'Meza Bedoya', 'ruben.meza68@choferes.reserbus.com'),
+    ('Norte Express', 'Rosa', 'Bances Flores', 'rosa.bances69@choferes.reserbus.com'),
+    ('Norte Express', 'Pedro', 'Linares Salas', 'pedro.linares70@choferes.reserbus.com'),
+    ('Norte Express', 'Dante', 'Cárdenas Choque', 'dante.cardenas71@choferes.reserbus.com'),
+    ('Norte Express', 'Teodoro', 'Flores Bedoya', 'teodoro.flores72@choferes.reserbus.com'),
+    ('Sierra Central', 'Aldo', 'Vásquez Flores', 'aldo.vasquez73@choferes.reserbus.com'),
+    ('Sierra Central', 'Iván', 'Medina Salas', 'ivan.medina74@choferes.reserbus.com'),
+    ('Sierra Central', 'Sergio', 'Silva Choque', 'sergio.silva75@choferes.reserbus.com'),
+    ('Sierra Central', 'Elena', 'Zegarra Bedoya', 'elena.zegarra76@choferes.reserbus.com'),
+    ('Sierra Central', 'Walter', 'Ticona Flores', 'walter.ticona77@choferes.reserbus.com'),
+    ('Sierra Central', 'Felipe', 'Vilca Salas', 'felipe.vilca78@choferes.reserbus.com'),
+    ('Sierra Central', 'Nelson', 'Núñez Choque', 'nelson.nunez79@choferes.reserbus.com'),
+    ('Sierra Central', 'Renzo', 'Arias Bedoya', 'renzo.arias80@choferes.reserbus.com'),
+    ('Sierra Central', 'Jaime', 'Condori Flores', 'jaime.condori81@choferes.reserbus.com'),
+    ('Sierra Central', 'Tomás', 'Torres Salas', 'tomas.torres82@choferes.reserbus.com'),
+    ('Sierra Central', 'Maribel', 'Salas Choque', 'maribel.salas83@choferes.reserbus.com'),
+    ('Sierra Central', 'Raúl', 'Alarcón Bedoya', 'raul.alarcon84@choferes.reserbus.com'),
+    ('Sierra Central', 'Manuel', 'Delgado Flores', 'manuel.delgado85@choferes.reserbus.com'),
+    ('Sierra Central', 'César', 'Yupanqui Salas', 'cesar.yupanqui86@choferes.reserbus.com'),
+    ('Sierra Central', 'Wilber', 'Ñahui Choque', 'wilber.nahui87@choferes.reserbus.com'),
+    ('Sierra Central', 'Leoncio', 'Valdivia Bedoya', 'leoncio.valdivia88@choferes.reserbus.com'),
+    ('Sierra Central', 'Ulises', 'Quispe Flores', 'ulises.quispe89@choferes.reserbus.com'),
+    ('Sierra Central', 'Gladys', 'Ramírez Salas', 'gladys.ramirez90@choferes.reserbus.com'),
+    ('Sierra Central', 'Hugo', 'Apaza Choque', 'hugo.apaza91@choferes.reserbus.com'),
+    ('Sierra Central', 'Santos', 'Huanca Bedoya', 'santos.huanca92@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Miguel', 'Poma Flores', 'miguel.poma93@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Freddy', 'Choque Salas', 'freddy.choque94@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Mario', 'Larico Choque', 'mario.larico95@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Vidal', 'Camayo Bedoya', 'vidal.camayo96@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Carlos', 'Sánchez Flores', 'carlos.sanchez97@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Edgar', 'Mamani Salas', 'edgar.mamani98@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Ernesto', 'Chávez Choque', 'ernesto.chavez99@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Óscar', 'Ccori Bedoya', 'oscar.ccori100@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Elmer', 'Cruzado Flores', 'elmer.cruzado101@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Néstor', 'Gutiérrez Salas', 'nestor.gutierrez102@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Yuri', 'Salazar Choque', 'yuri.salazar103@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Jorge', 'Cutipa Bedoya', 'jorge.cutipa104@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Víctor', 'Bedoya Flores', 'victor.bedoya105@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Marco', 'Ríos Salas', 'marco.rios106@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Franco', 'Huamán Choque', 'franco.huaman107@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Germán', 'Rojas Bedoya', 'german.rojas108@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Pablo', 'Paredes Flores', 'pablo.paredes109@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Zenón', 'Díaz Salas', 'zenon.diaz110@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Luis', 'Castillo Choque', 'luis.castillo111@choferes.reserbus.com'),
+    ('Pacífico Sur', 'Ronald', 'Meza Bedoya', 'ronald.meza112@choferes.reserbus.com'),
+    ('Selva Bus', 'Alfredo', 'Bances Flores', 'alfredo.bances113@choferes.reserbus.com'),
+    ('Selva Bus', 'Julio', 'Linares Salas', 'julio.linares114@choferes.reserbus.com'),
+    ('Selva Bus', 'Hernán', 'Cárdenas Choque', 'hernan.cardenas115@choferes.reserbus.com'),
+    ('Selva Bus', 'Rubén', 'Flores Bedoya', 'ruben.flores116@choferes.reserbus.com'),
+    ('Selva Bus', 'Rosa', 'Vásquez Flores', 'rosa.vasquez117@choferes.reserbus.com'),
+    ('Selva Bus', 'Pedro', 'Medina Salas', 'pedro.medina118@choferes.reserbus.com'),
+    ('Selva Bus', 'Dante', 'Silva Choque', 'dante.silva119@choferes.reserbus.com'),
+    ('Selva Bus', 'Teodoro', 'Zegarra Bedoya', 'teodoro.zegarra120@choferes.reserbus.com'),
+    ('Selva Bus', 'Aldo', 'Ticona Flores', 'aldo.ticona121@choferes.reserbus.com'),
+    ('Selva Bus', 'Iván', 'Vilca Salas', 'ivan.vilca122@choferes.reserbus.com'),
+    ('Selva Bus', 'Sergio', 'Núñez Choque', 'sergio.nunez123@choferes.reserbus.com'),
+    ('Selva Bus', 'Elena', 'Arias Bedoya', 'elena.arias124@choferes.reserbus.com'),
+    ('Selva Bus', 'Walter', 'Condori Flores', 'walter.condori125@choferes.reserbus.com'),
+    ('Selva Bus', 'Felipe', 'Torres Salas', 'felipe.torres126@choferes.reserbus.com'),
+    ('Selva Bus', 'Nelson', 'Salas Choque', 'nelson.salas127@choferes.reserbus.com'),
+    ('Selva Bus', 'Renzo', 'Alarcón Bedoya', 'renzo.alarcon128@choferes.reserbus.com'),
+    ('Selva Bus', 'Jaime', 'Delgado Flores', 'jaime.delgado129@choferes.reserbus.com'),
+    ('Selva Bus', 'Tomás', 'Yupanqui Salas', 'tomas.yupanqui130@choferes.reserbus.com'),
+    ('Selva Bus', 'Maribel', 'Ñahui Choque', 'maribel.nahui131@choferes.reserbus.com'),
+    ('Selva Bus', 'Raúl', 'Valdivia Bedoya', 'raul.valdivia132@choferes.reserbus.com'),
+    ('Selva Bus', 'Manuel', 'Quispe Flores', 'manuel.quispe133@choferes.reserbus.com'),
+    ('Selva Bus', 'César', 'Ramírez Salas', 'cesar.ramirez134@choferes.reserbus.com'),
+    ('Selva Bus', 'Wilber', 'Apaza Choque', 'wilber.apaza135@choferes.reserbus.com'),
+    ('Selva Bus', 'Leoncio', 'Huanca Bedoya', 'leoncio.huanca136@choferes.reserbus.com'),
+    ('Selva Bus', 'Ulises', 'Poma Flores', 'ulises.poma137@choferes.reserbus.com'),
+    ('Selva Bus', 'Gladys', 'Choque Salas', 'gladys.choque138@choferes.reserbus.com'),
+    ('Selva Bus', 'Hugo', 'Larico Choque', 'hugo.larico139@choferes.reserbus.com'),
+    ('Selva Bus', 'Santos', 'Camayo Bedoya', 'santos.camayo140@choferes.reserbus.com'),
+    ('Selva Bus', 'Miguel', 'Sánchez Flores', 'miguel.sanchez141@choferes.reserbus.com'),
+    ('Selva Bus', 'Freddy', 'Mamani Salas', 'freddy.mamani142@choferes.reserbus.com'),
+    ('Selva Bus', 'Mario', 'Chávez Choque', 'mario.chavez143@choferes.reserbus.com'),
+    ('Selva Bus', 'Vidal', 'Ccori Bedoya', 'vidal.ccori144@choferes.reserbus.com'),
+    ('Costa Azul', 'Carlos', 'Cruzado Flores', 'carlos.cruzado145@choferes.reserbus.com'),
+    ('Costa Azul', 'Edgar', 'Gutiérrez Salas', 'edgar.gutierrez146@choferes.reserbus.com'),
+    ('Costa Azul', 'Ernesto', 'Salazar Choque', 'ernesto.salazar147@choferes.reserbus.com'),
+    ('Costa Azul', 'Óscar', 'Cutipa Bedoya', 'oscar.cutipa148@choferes.reserbus.com'),
+    ('Costa Azul', 'Elmer', 'Bedoya Flores', 'elmer.bedoya149@choferes.reserbus.com'),
+    ('Costa Azul', 'Néstor', 'Ríos Salas', 'nestor.rios150@choferes.reserbus.com'),
+    ('Costa Azul', 'Yuri', 'Huamán Choque', 'yuri.huaman151@choferes.reserbus.com'),
+    ('Costa Azul', 'Jorge', 'Rojas Bedoya', 'jorge.rojas152@choferes.reserbus.com'),
+    ('Costa Azul', 'Víctor', 'Paredes Flores', 'victor.paredes153@choferes.reserbus.com'),
+    ('Costa Azul', 'Marco', 'Díaz Salas', 'marco.diaz154@choferes.reserbus.com'),
+    ('Costa Azul', 'Franco', 'Castillo Choque', 'franco.castillo155@choferes.reserbus.com'),
+    ('Costa Azul', 'Germán', 'Meza Bedoya', 'german.meza156@choferes.reserbus.com'),
+    ('Costa Azul', 'Pablo', 'Bances Flores', 'pablo.bances157@choferes.reserbus.com'),
+    ('Costa Azul', 'Zenón', 'Linares Salas', 'zenon.linares158@choferes.reserbus.com'),
+    ('Costa Azul', 'Luis', 'Cárdenas Choque', 'luis.cardenas159@choferes.reserbus.com'),
+    ('Costa Azul', 'Ronald', 'Flores Bedoya', 'ronald.flores160@choferes.reserbus.com'),
+    ('Costa Azul', 'Alfredo', 'Vásquez Flores', 'alfredo.vasquez161@choferes.reserbus.com'),
+    ('Costa Azul', 'Julio', 'Medina Salas', 'julio.medina162@choferes.reserbus.com'),
+    ('Costa Azul', 'Hernán', 'Silva Choque', 'hernan.silva163@choferes.reserbus.com'),
+    ('Costa Azul', 'Rubén', 'Zegarra Bedoya', 'ruben.zegarra164@choferes.reserbus.com'),
+    ('Costa Azul', 'Rosa', 'Ticona Flores', 'rosa.ticona165@choferes.reserbus.com'),
+    ('Costa Azul', 'Pedro', 'Vilca Salas', 'pedro.vilca166@choferes.reserbus.com'),
+    ('Costa Azul', 'Dante', 'Núñez Choque', 'dante.nunez167@choferes.reserbus.com'),
+    ('Costa Azul', 'Teodoro', 'Arias Bedoya', 'teodoro.arias168@choferes.reserbus.com'),
+    ('Costa Azul', 'Aldo', 'Condori Flores', 'aldo.condori169@choferes.reserbus.com'),
+    ('Costa Azul', 'Iván', 'Torres Salas', 'ivan.torres170@choferes.reserbus.com'),
+    ('Costa Azul', 'Sergio', 'Salas Choque', 'sergio.salas171@choferes.reserbus.com'),
+    ('Costa Azul', 'Elena', 'Alarcón Bedoya', 'elena.alarcon172@choferes.reserbus.com'),
+    ('Costa Azul', 'Walter', 'Delgado Flores', 'walter.delgado173@choferes.reserbus.com'),
+    ('Costa Azul', 'Felipe', 'Yupanqui Salas', 'felipe.yupanqui174@choferes.reserbus.com'),
+    ('Ruta Inca', 'Nelson', 'Ñahui Choque', 'nelson.nahui175@choferes.reserbus.com'),
+    ('Ruta Inca', 'Renzo', 'Valdivia Bedoya', 'renzo.valdivia176@choferes.reserbus.com'),
+    ('Ruta Inca', 'Jaime', 'Quispe Flores', 'jaime.quispe177@choferes.reserbus.com'),
+    ('Ruta Inca', 'Tomás', 'Ramírez Salas', 'tomas.ramirez178@choferes.reserbus.com'),
+    ('Ruta Inca', 'Maribel', 'Apaza Choque', 'maribel.apaza179@choferes.reserbus.com'),
+    ('Ruta Inca', 'Raúl', 'Huanca Bedoya', 'raul.huanca180@choferes.reserbus.com'),
+    ('Ruta Inca', 'Manuel', 'Poma Flores', 'manuel.poma181@choferes.reserbus.com'),
+    ('Ruta Inca', 'César', 'Choque Salas', 'cesar.choque182@choferes.reserbus.com'),
+    ('Ruta Inca', 'Wilber', 'Larico Choque', 'wilber.larico183@choferes.reserbus.com'),
+    ('Ruta Inca', 'Leoncio', 'Camayo Bedoya', 'leoncio.camayo184@choferes.reserbus.com'),
+    ('Ruta Inca', 'Ulises', 'Sánchez Flores', 'ulises.sanchez185@choferes.reserbus.com'),
+    ('Ruta Inca', 'Gladys', 'Mamani Salas', 'gladys.mamani186@choferes.reserbus.com'),
+    ('Ruta Inca', 'Hugo', 'Chávez Choque', 'hugo.chavez187@choferes.reserbus.com'),
+    ('Ruta Inca', 'Santos', 'Ccori Bedoya', 'santos.ccori188@choferes.reserbus.com'),
+    ('Ruta Inca', 'Miguel', 'Cruzado Flores', 'miguel.cruzado189@choferes.reserbus.com'),
+    ('Ruta Inca', 'Freddy', 'Gutiérrez Salas', 'freddy.gutierrez190@choferes.reserbus.com'),
+    ('Ruta Inca', 'Mario', 'Salazar Choque', 'mario.salazar191@choferes.reserbus.com'),
+    ('Ruta Inca', 'Vidal', 'Cutipa Bedoya', 'vidal.cutipa192@choferes.reserbus.com'),
+    ('Ruta Inca', 'Carlos', 'Bedoya Flores', 'carlos.bedoya193@choferes.reserbus.com'),
+    ('Ruta Inca', 'Edgar', 'Ríos Salas', 'edgar.rios194@choferes.reserbus.com'),
+    ('Ruta Inca', 'Ernesto', 'Huamán Choque', 'ernesto.huaman195@choferes.reserbus.com'),
+    ('Ruta Inca', 'Óscar', 'Rojas Bedoya', 'oscar.rojas196@choferes.reserbus.com'),
+    ('Ruta Inca', 'Elmer', 'Paredes Flores', 'elmer.paredes197@choferes.reserbus.com'),
+    ('Ruta Inca', 'Néstor', 'Díaz Salas', 'nestor.diaz198@choferes.reserbus.com'),
+    ('Amazonía Express', 'Yuri', 'Castillo Choque', 'yuri.castillo199@choferes.reserbus.com'),
+    ('Amazonía Express', 'Jorge', 'Meza Bedoya', 'jorge.meza200@choferes.reserbus.com'),
+    ('Amazonía Express', 'Víctor', 'Bances Flores', 'victor.bances201@choferes.reserbus.com'),
+    ('Amazonía Express', 'Marco', 'Linares Salas', 'marco.linares202@choferes.reserbus.com'),
+    ('Amazonía Express', 'Franco', 'Cárdenas Choque', 'franco.cardenas203@choferes.reserbus.com'),
+    ('Amazonía Express', 'Germán', 'Flores Bedoya', 'german.flores204@choferes.reserbus.com'),
+    ('Amazonía Express', 'Pablo', 'Vásquez Flores', 'pablo.vasquez205@choferes.reserbus.com'),
+    ('Amazonía Express', 'Zenón', 'Medina Salas', 'zenon.medina206@choferes.reserbus.com'),
+    ('Amazonía Express', 'Luis', 'Silva Choque', 'luis.silva207@choferes.reserbus.com'),
+    ('Amazonía Express', 'Ronald', 'Zegarra Bedoya', 'ronald.zegarra208@choferes.reserbus.com'),
+    ('Amazonía Express', 'Alfredo', 'Ticona Flores', 'alfredo.ticona209@choferes.reserbus.com'),
+    ('Amazonía Express', 'Julio', 'Vilca Salas', 'julio.vilca210@choferes.reserbus.com'),
+    ('Amazonía Express', 'Hernán', 'Núñez Choque', 'hernan.nunez211@choferes.reserbus.com'),
+    ('Amazonía Express', 'Rubén', 'Arias Bedoya', 'ruben.arias212@choferes.reserbus.com'),
+    ('Amazonía Express', 'Rosa', 'Condori Flores', 'rosa.condori213@choferes.reserbus.com'),
+    ('Amazonía Express', 'Pedro', 'Torres Salas', 'pedro.torres214@choferes.reserbus.com'),
+    ('Amazonía Express', 'Dante', 'Salas Choque', 'dante.salas215@choferes.reserbus.com'),
+    ('Amazonía Express', 'Teodoro', 'Alarcón Bedoya', 'teodoro.alarcon216@choferes.reserbus.com'),
+    ('Amazonía Express', 'Aldo', 'Delgado Flores', 'aldo.delgado217@choferes.reserbus.com'),
+    ('Amazonía Express', 'Iván', 'Yupanqui Salas', 'ivan.yupanqui218@choferes.reserbus.com'),
+    ('Amazonía Express', 'Sergio', 'Ñahui Choque', 'sergio.nahui219@choferes.reserbus.com'),
+    ('Amazonía Express', 'Elena', 'Valdivia Bedoya', 'elena.valdivia220@choferes.reserbus.com'),
+    ('Amazonía Express', 'Walter', 'Quispe Flores', 'walter.quispe221@choferes.reserbus.com'),
+    ('Amazonía Express', 'Felipe', 'Ramírez Salas', 'felipe.ramirez222@choferes.reserbus.com'),
+    ('Amazonía Express', 'Nelson', 'Apaza Choque', 'nelson.apaza223@choferes.reserbus.com'),
+    ('Amazonía Express', 'Renzo', 'Huanca Bedoya', 'renzo.huanca224@choferes.reserbus.com'),
+    ('Amazonía Express', 'Jaime', 'Poma Flores', 'jaime.poma225@choferes.reserbus.com'),
+    ('Amazonía Express', 'Tomás', 'Choque Salas', 'tomas.choque226@choferes.reserbus.com'),
+    ('Amazonía Express', 'Maribel', 'Larico Choque', 'maribel.larico227@choferes.reserbus.com'),
+    ('Amazonía Express', 'Raúl', 'Camayo Bedoya', 'raul.camayo228@choferes.reserbus.com'),
+    ('Amazonía Express', 'Manuel', 'Sánchez Flores', 'manuel.sanchez229@choferes.reserbus.com'),
+    ('Amazonía Express', 'César', 'Mamani Salas', 'cesar.mamani230@choferes.reserbus.com'),
+    ('Amazonía Express', 'Wilber', 'Chávez Choque', 'wilber.chavez231@choferes.reserbus.com'),
+    ('Amazonía Express', 'Leoncio', 'Ccori Bedoya', 'leoncio.ccori232@choferes.reserbus.com'),
+    ('Amazonía Express', 'Ulises', 'Cruzado Flores', 'ulises.cruzado233@choferes.reserbus.com'),
+    ('Amazonía Express', 'Gladys', 'Gutiérrez Salas', 'gladys.gutierrez234@choferes.reserbus.com'),
+    ('Amazonía Express', 'Hugo', 'Salazar Choque', 'hugo.salazar235@choferes.reserbus.com'),
+    ('Amazonía Express', 'Santos', 'Cutipa Bedoya', 'santos.cutipa236@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Miguel', 'Bedoya Flores', 'miguel.bedoya237@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Freddy', 'Ríos Salas', 'freddy.rios238@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Mario', 'Huamán Choque', 'mario.huaman239@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Vidal', 'Rojas Bedoya', 'vidal.rojas240@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Carlos', 'Paredes Flores', 'carlos.paredes241@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Edgar', 'Díaz Salas', 'edgar.diaz242@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Ernesto', 'Castillo Choque', 'ernesto.castillo243@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Óscar', 'Meza Bedoya', 'oscar.meza244@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Elmer', 'Bances Flores', 'elmer.bances245@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Néstor', 'Linares Salas', 'nestor.linares246@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Yuri', 'Cárdenas Choque', 'yuri.cardenas247@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Jorge', 'Flores Bedoya', 'jorge.flores248@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Víctor', 'Vásquez Flores', 'victor.vasquez249@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Marco', 'Medina Salas', 'marco.medina250@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Franco', 'Silva Choque', 'franco.silva251@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Germán', 'Zegarra Bedoya', 'german.zegarra252@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Pablo', 'Ticona Flores', 'pablo.ticona253@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Zenón', 'Vilca Salas', 'zenon.vilca254@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Luis', 'Núñez Choque', 'luis.nunez255@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Ronald', 'Arias Bedoya', 'ronald.arias256@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Alfredo', 'Condori Flores', 'alfredo.condori257@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Julio', 'Torres Salas', 'julio.torres258@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Hernán', 'Salas Choque', 'hernan.salas259@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Rubén', 'Alarcón Bedoya', 'ruben.alarcon260@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Rosa', 'Delgado Flores', 'rosa.delgado261@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Pedro', 'Yupanqui Salas', 'pedro.yupanqui262@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Dante', 'Ñahui Choque', 'dante.nahui263@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Teodoro', 'Valdivia Bedoya', 'teodoro.valdivia264@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Aldo', 'Quispe Flores', 'aldo.quispe265@choferes.reserbus.com'),
+    ('Cóndor Tours', 'Iván', 'Ramírez Salas', 'ivan.ramirez266@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Sergio', 'Apaza Choque', 'sergio.apaza267@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Elena', 'Huanca Bedoya', 'elena.huanca268@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Walter', 'Poma Flores', 'walter.poma269@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Felipe', 'Choque Salas', 'felipe.choque270@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Nelson', 'Larico Choque', 'nelson.larico271@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Renzo', 'Camayo Bedoya', 'renzo.camayo272@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Jaime', 'Sánchez Flores', 'jaime.sanchez273@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Tomás', 'Mamani Salas', 'tomas.mamani274@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Maribel', 'Chávez Choque', 'maribel.chavez275@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Raúl', 'Ccori Bedoya', 'raul.ccori276@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Manuel', 'Cruzado Flores', 'manuel.cruzado277@choferes.reserbus.com'),
+    ('Titicaca Bus', 'César', 'Gutiérrez Salas', 'cesar.gutierrez278@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Wilber', 'Salazar Choque', 'wilber.salazar279@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Leoncio', 'Cutipa Bedoya', 'leoncio.cutipa280@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Ulises', 'Bedoya Flores', 'ulises.bedoya281@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Gladys', 'Ríos Salas', 'gladys.rios282@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Hugo', 'Huamán Choque', 'hugo.huaman283@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Santos', 'Rojas Bedoya', 'santos.rojas284@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Miguel', 'Paredes Flores', 'miguel.paredes285@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Freddy', 'Díaz Salas', 'freddy.diaz286@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Mario', 'Castillo Choque', 'mario.castillo287@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Vidal', 'Meza Bedoya', 'vidal.meza288@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Carlos', 'Bances Flores', 'carlos.bances289@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Edgar', 'Linares Salas', 'edgar.linares290@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Ernesto', 'Cárdenas Choque', 'ernesto.cardenas291@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Óscar', 'Flores Bedoya', 'oscar.flores292@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Elmer', 'Vásquez Flores', 'elmer.vasquez293@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Néstor', 'Medina Salas', 'nestor.medina294@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Yuri', 'Silva Choque', 'yuri.silva295@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Jorge', 'Zegarra Bedoya', 'jorge.zegarra296@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Víctor', 'Ticona Flores', 'victor.ticona297@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Marco', 'Vilca Salas', 'marco.vilca298@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Franco', 'Núñez Choque', 'franco.nunez299@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Germán', 'Arias Bedoya', 'german.arias300@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Pablo', 'Condori Flores', 'pablo.condori301@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Zenón', 'Torres Salas', 'zenon.torres302@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Luis', 'Salas Choque', 'luis.salas303@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Ronald', 'Alarcón Bedoya', 'ronald.alarcon304@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Alfredo', 'Delgado Flores', 'alfredo.delgado305@choferes.reserbus.com'),
+    ('Titicaca Bus', 'Julio', 'Yupanqui Salas', 'julio.yupanqui306@choferes.reserbus.com'),
+    ('Libertadores', 'Hernán', 'Ñahui Choque', 'hernan.nahui307@choferes.reserbus.com'),
+    ('Libertadores', 'Rubén', 'Valdivia Bedoya', 'ruben.valdivia308@choferes.reserbus.com'),
+    ('Libertadores', 'Rosa', 'Quispe Flores', 'rosa.quispe309@choferes.reserbus.com'),
+    ('Libertadores', 'Pedro', 'Ramírez Salas', 'pedro.ramirez310@choferes.reserbus.com'),
+    ('Libertadores', 'Dante', 'Apaza Choque', 'dante.apaza311@choferes.reserbus.com'),
+    ('Libertadores', 'Teodoro', 'Huanca Bedoya', 'teodoro.huanca312@choferes.reserbus.com'),
+    ('Libertadores', 'Aldo', 'Poma Flores', 'aldo.poma313@choferes.reserbus.com'),
+    ('Libertadores', 'Iván', 'Choque Salas', 'ivan.choque314@choferes.reserbus.com'),
+    ('Libertadores', 'Sergio', 'Larico Choque', 'sergio.larico315@choferes.reserbus.com'),
+    ('Libertadores', 'Elena', 'Camayo Bedoya', 'elena.camayo316@choferes.reserbus.com'),
+    ('Libertadores', 'Walter', 'Sánchez Flores', 'walter.sanchez317@choferes.reserbus.com'),
+    ('Libertadores', 'Felipe', 'Mamani Salas', 'felipe.mamani318@choferes.reserbus.com'),
+    ('Libertadores', 'Nelson', 'Chávez Choque', 'nelson.chavez319@choferes.reserbus.com'),
+    ('Libertadores', 'Renzo', 'Ccori Bedoya', 'renzo.ccori320@choferes.reserbus.com'),
+    ('Libertadores', 'Jaime', 'Cruzado Flores', 'jaime.cruzado321@choferes.reserbus.com'),
+    ('Libertadores', 'Tomás', 'Gutiérrez Salas', 'tomas.gutierrez322@choferes.reserbus.com'),
+    ('Libertadores', 'Maribel', 'Salazar Choque', 'maribel.salazar323@choferes.reserbus.com'),
+    ('Libertadores', 'Raúl', 'Cutipa Bedoya', 'raul.cutipa324@choferes.reserbus.com'),
+    ('Libertadores', 'Manuel', 'Bedoya Flores', 'manuel.bedoya325@choferes.reserbus.com'),
+    ('Libertadores', 'César', 'Ríos Salas', 'cesar.rios326@choferes.reserbus.com')
+  ) AS v (empresa, nombres, apellidos, correo)
+  JOIN empresa e ON e.nombre = v.empresa;
+
+-- Viajeros de prueba con su documento (se precarga como pasajero 1 al reservar)
+INSERT INTO viajero (auth_id, nombres, apellidos, tipo_documento, numero_documento, terminos_aceptados_en)
+SELECT c.uid, v.nombres, v.apellidos, v.tipo::tipo_documento, v.numero, now()
+  FROM (VALUES
+    ('viajero1', 'Vera',    'Valdez Prado',  'DNI', '70000001'),
+    ('viajero2', 'Vicente', 'Vargas Lozano', 'DNI', '70000002'),
+    ('viajero3', 'Valeria', 'Vega Montes',   'CE',  '000000003')
+  ) AS v (clave, nombres, apellidos, tipo, numero)
   JOIN _cuenta c ON c.clave = v.clave;
 
 COMMIT;

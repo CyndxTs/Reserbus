@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { paginacion, busqueda, sqlPagina, codigoRuta } = require('../lib/paginacion');
 const { sequelize, TipoBus, TipoBusTipoAsiento, TipoAsiento } = require('../models');
 const { requireAuth, requireRol } = require('../middleware/auth');
 const { ErrorHttp, requerir, propio } = require('../lib/errores');
@@ -12,7 +13,8 @@ const conRangos = { include: [{ model: TipoBusTipoAsiento, as: 'rangos', include
                     order: [['id', 'ASC'], [{ model: TipoBusTipoAsiento, as: 'rangos' }, 'fila_desde', 'ASC']] };
 
 router.get('/', async (req, res) => {
-  res.json(await TipoBus.findAll({ where: { id_empresa: req.auth.id_empresa }, ...conRangos }));
+  const pg = paginacion(req);
+  res.json(await TipoBus.findAll({ where: { id_empresa: req.auth.id_empresa }, ...conRangos, ...(pg && { ...pg, subQuery: true }) }));
 });
 
 router.get('/:id', async (req, res) => {

@@ -4,13 +4,44 @@ const { consultar, expirarViajes } = require('../lib/sql');
 const { ErrorHttp } = require('../lib/errores');
 const { parsearAsiento, asientoValido, cargarRangos, tipoAsientoDeFila } = require('./asientos');
 
-const TRASBORDO_MIN_MIN = Number(process.env.TRASBORDO_MIN_MIN || 30);
+const { leerParametros } = require('../lib/parametros');
 const TIPOS_DOC = ['DNI', 'CE', 'PASAPORTE'];
 const redondear = (n) => Math.round(n * 100) / 100;
 
+// Asientos que ya no están libres en esos tramos programados (pasajes vigentes)
+async function ocupadosEn(ids) {
+  const filas = await consultar(
+    `SELECT id_tramo_programado::text AS id, codigo_asiento FROM reserbus.pasaje WHERE id_tramo_programado IN (:ids) AND vigente`, { ids });
+  return new Set(filas.map(r => `${r.id}|${r.codigo_asiento}`));
+}
+
+// Lista de asientos pedidos que otra persona ya tomó, con el bus y el tramo para que el viajero cambie su selección
+function asientosRechazados(tps, ids, pasajeros, ocupados) {
+  const lista = [];
+  pasajeros.forEach((p, ip) => {
+    tps.forEach((t, i) => {
+      const codigo = String((p.asientos || {})[ids[i]] || '').trim().toUpperCase();
+      if (!ocupados.has(`${ids[i]}|${codigo}`)) return;
+      lista.push({
+        pasajero: ip + 1, pasajero_nombre: `${p.nombres} ${p.apellidos}`.trim(), asiento: codigo,
+        id_tramo_programado: Number(ids[i]), empresa: t.empresa, placa: t.placa,
+        origen: t.origen_nombre, destino: t.destino_nombre, salida_estimada: t.salida_estimada,
+      });
+    });
+  });
+  return lista;
+}
+
+function errorAsientosNoDisponibles(rechazados) {
+  const detalle = rechazados.map(r => `${r.asiento} (pasajero ${r.pasajero}) en el bus ${r.placa} de ${r.empresa}, ${r.origen} → ${r.destino}`).join('; ');
+  return new ErrorHttp(409,
+    `${rechazados.length === 1 ? 'Un asiento ya no está disponible' : 'Algunos asientos ya no están disponibles'}: ${detalle}. Elige otros y continúa.`,
+    { codigo: 'ASIENTOS_NO_DISPONIBLES', rechazados });
+}
+
 // body: { tramos_programados: [id, ...] (en orden),
 //         pasajeros: [{ nombres, apellidos, tipo_documento, numero_documento, asientos: { "<id_tramo_programado>": "12A" } }] }
-// Crea el viaje PENDIENTE (hold de 10 min, lo fija la BD) con sus patas, pasajeros y pasajes.
+// Crea el viaje PENDIENTE (hold según el parámetro hold_minutos) con sus patas, pasajeros y pasajes.
 async function crearViaje(idViajero, body) {
   await expirarViajes();
   const ids = (body.tramos_programados || []).map(String);
@@ -18,15 +49,21 @@ async function crearViaje(idViajero, body) {
   if (!ids.length || ids.some(i => !/^\d+$/.test(i))) throw new ErrorHttp(400, 'tramos_programados debe ser una lista de ids.');
   if (new Set(ids).size !== ids.length) throw new ErrorHttp(400, 'tramos_programados tiene ids repetidos.');
   if (!pasajeros.length) throw new ErrorHttp(400, 'Debes enviar al menos un pasajero.');
+  const par = await leerParametros();
+  if (pasajeros.length > par.max_pasajeros) throw new ErrorHttp(400, `Una reserva admite hasta ${par.max_pasajeros} pasajeros.`);
 
   const filas = await consultar(
     `SELECT tp.id, tp.id_plan, tp.id_bus, tp.salida_estimada, tp.llegada_estimada, tp.salida_real,
             t.id_terminal_origen AS origen, t.id_terminal_destino AS destino,
+            tor.nombre AS origen_nombre, tde.nombre AS destino_nombre, e.nombre AS empresa, b.placa,
             tb.id AS id_tipo_bus, tb.filas, tb.asientos_por_fila, tar.monto_base::float8 AS monto_base,
             p.activo AS plan_activo, b.activo AS bus_activo
        FROM reserbus.tramo_programado tp
        JOIN reserbus.tramo t ON t.id = tp.id_tramo
+       JOIN reserbus.terminal tor ON tor.id = t.id_terminal_origen
+       JOIN reserbus.terminal tde ON tde.id = t.id_terminal_destino
        JOIN reserbus.plan p ON p.id = tp.id_plan
+       JOIN reserbus.empresa e ON e.id = p.id_empresa
        JOIN reserbus.bus b ON b.id = tp.id_bus
        JOIN reserbus.tipo_bus tb ON tb.id = b.id_tipo_bus
        LEFT JOIN reserbus.tarifa tar ON tar.id_tipo_bus = tb.id AND tar.id_tramo = tp.id_tramo
@@ -39,6 +76,7 @@ async function crearViaje(idViajero, body) {
   const ahora = Date.now();
   tps.forEach((t, i) => {
     if (t.salida_real || t.salida_estimada.getTime() <= ahora) throw new ErrorHttp(409, `El tramo programado ${ids[i]} ya salió.`);
+    if (i === 0 && t.salida_estimada.getTime() < ahora + par.cierre_venta_min * 60000) throw new ErrorHttp(409, `La venta de este bus cerró ${par.cierre_venta_min} minutos antes de su salida.`);
     if (!t.plan_activo || !t.bus_activo) throw new ErrorHttp(409, `El tramo programado ${ids[i]} ya no está disponible.`);
     if (t.monto_base === null) throw new ErrorHttp(422, `El tramo programado ${ids[i]} no tiene tarifa definida.`);
   });
@@ -48,7 +86,7 @@ async function crearViaje(idViajero, body) {
     const a = tps[i - 1], b = tps[i];
     if (a.destino !== b.origen) throw new ErrorHttp(400, `Los tramos ${ids[i - 1]} y ${ids[i]} no conectan (el destino del primero no es el origen del segundo).`);
     const mismoBus = a.id_plan === b.id_plan && a.id_bus === b.id_bus;
-    const margen = mismoBus ? 0 : TRASBORDO_MIN_MIN * 60000;
+    const margen = mismoBus ? 0 : par.trasbordo_min_min * 60000;
     if (b.salida_estimada.getTime() < a.llegada_estimada.getTime() + margen) {
       throw new ErrorHttp(400, `Tiempo insuficiente entre los tramos ${ids[i - 1]} y ${ids[i]}.`);
     }
@@ -80,20 +118,34 @@ async function crearViaje(idViajero, body) {
     pasajesAInsertar.push(lista);
   });
 
-  const idViaje = await sequelize.transaction(async (transaction) => {
-    const viaje = await Viaje.create({ id_viajero: idViajero }, { transaction });
-    await ViajeTramoProgramado.bulkCreate(
-      ids.map((id, i) => ({ id_viaje: viaje.id, id_tramo_programado: id, posicion: i + 1 })), { transaction });
-    for (let ip = 0; ip < pasajeros.length; ip++) {
-      const p = pasajeros[ip];
-      const pas = await Pasajero.create({
-        id_viaje: viaje.id, nombres: p.nombres, apellidos: p.apellidos,
-        tipo_documento: p.tipo_documento, numero_documento: p.numero_documento,
-      }, { transaction });
-      await Pasaje.bulkCreate(pasajesAInsertar[ip].map(x => ({ ...x, id_pasajero: pas.id, id_viaje: viaje.id })), { transaction });
+  // Pudo pasar mucho tiempo desde que el viajero eligió: se revalida contra lo que hay AHORA
+  const rechazados = asientosRechazados(tps, ids, pasajeros, await ocupadosEn(ids));
+  if (rechazados.length) throw errorAsientosNoDisponibles(rechazados);
+
+  let idViaje;
+  try {
+    idViaje = await sequelize.transaction(async (transaction) => {
+      const viaje = await Viaje.create({ id_viajero: idViajero, vence_en: new Date(Date.now() + par.hold_minutos * 60000) }, { transaction });
+      await ViajeTramoProgramado.bulkCreate(
+        ids.map((id, i) => ({ id_viaje: viaje.id, id_tramo_programado: id, posicion: i + 1 })), { transaction });
+      for (let ip = 0; ip < pasajeros.length; ip++) {
+        const p = pasajeros[ip];
+        const pas = await Pasajero.create({
+          id_viaje: viaje.id, nombres: p.nombres, apellidos: p.apellidos,
+          tipo_documento: p.tipo_documento, numero_documento: p.numero_documento,
+        }, { transaction });
+        await Pasaje.bulkCreate(pasajesAInsertar[ip].map(x => ({ ...x, id_pasajero: pas.id, id_viaje: viaje.id })), { transaction });
+      }
+      return viaje.id;
+    });
+  } catch (e) {
+    // Alguien tomó el asiento justo entre la revisión y el guardado: el índice único de la BD lo impide
+    if (e.name === 'SequelizeUniqueConstraintError' && e.parent?.constraint === 'uq_pasaje_asiento_vigente') {
+      const ahora2 = asientosRechazados(tps, ids, pasajeros, await ocupadosEn(ids));
+      if (ahora2.length) throw errorAsientosNoDisponibles(ahora2);
     }
-    return viaje.id;
-  });
+    throw e;
+  }
   return obtenerViaje(idViaje);
 }
 
@@ -103,12 +155,17 @@ async function obtenerViaje(id) {
   if (!viaje) return null;
   const tramos = await consultar(
     `SELECT vt.posicion, tp.id AS id_tramo_programado, tor.nombre AS origen, tde.nombre AS destino,
-            tp.salida_estimada, tp.llegada_estimada, tp.salida_real, tp.llegada_real, e.nombre AS empresa, b.placa
+            tp.salida_estimada, tp.llegada_estimada, tp.salida_real, tp.llegada_real, e.nombre AS empresa, b.placa,
+            po.desfase_utc_min AS desfase_origen, pd.desfase_utc_min AS desfase_destino
        FROM reserbus.viaje_has_tramo_programado vt
        JOIN reserbus.tramo_programado tp ON tp.id = vt.id_tramo_programado
        JOIN reserbus.tramo t ON t.id = tp.id_tramo
        JOIN reserbus.terminal tor ON tor.id = t.id_terminal_origen
+       JOIN reserbus.departamento dpo ON dpo.id = tor.id_departamento
+       JOIN reserbus.pais po ON po.id = dpo.id_pais
        JOIN reserbus.terminal tde ON tde.id = t.id_terminal_destino
+       JOIN reserbus.departamento dpd ON dpd.id = tde.id_departamento
+       JOIN reserbus.pais pd ON pd.id = dpd.id_pais
        JOIN reserbus.plan p ON p.id = tp.id_plan
        JOIN reserbus.empresa e ON e.id = p.id_empresa
        JOIN reserbus.bus b ON b.id = tp.id_bus
@@ -147,6 +204,17 @@ async function confirmarViaje(idViaje, idViajero) {
 // Cancela la reserva completa; el trigger de la BD libera los asientos
 async function cancelarViaje(idViaje, idViajero) {
   await expirarViajes();
+  // Una reserva confirmada solo se cancela hasta N horas antes de su primera salida (parámetro)
+  const { cancelar_horas_antes: horas } = await leerParametros();
+  const [v] = await consultar(
+    `SELECT v.estado, v.id_viajero, min(tp.salida_estimada) AS salida
+       FROM reserbus.viaje v
+       JOIN reserbus.viaje_has_tramo_programado vt ON vt.id_viaje = v.id
+       JOIN reserbus.tramo_programado tp ON tp.id = vt.id_tramo_programado
+      WHERE v.id = :id GROUP BY v.id`, { id: idViaje });
+  if (v && v.id_viajero === idViajero && v.estado === 'CONFIRMADO' && new Date(v.salida).getTime() - Date.now() < horas * 3600000) {
+    throw new ErrorHttp(409, `Las reservas confirmadas se pueden cancelar hasta ${horas} ${horas === 1 ? 'hora' : 'horas'} antes de la salida.`);
+  }
   const r = await sequelize.query(
     `UPDATE reserbus.viaje SET estado = 'CANCELADO', cancelado_en = now()
       WHERE id = :idViaje AND id_viajero = :idViajero AND estado IN ('PENDIENTE', 'CONFIRMADO')
@@ -158,7 +226,7 @@ async function cancelarViaje(idViaje, idViajero) {
 async function explicarFallo(idViaje, idViajero, accion) {
   const [v] = await consultar(`SELECT estado, id_viajero FROM reserbus.viaje WHERE id = :id`, { id: idViaje });
   if (!v || v.id_viajero !== idViajero) throw new ErrorHttp(404, 'Viaje no encontrado.');
-  const msg = v.estado === 'EXPIRADO' ? 'El tiempo de reserva (10 min) venció; los asientos se liberaron.' : `No se puede ${accion}: el viaje está ${v.estado}.`;
+  const msg = v.estado === 'EXPIRADO' ? 'El tiempo para confirmar venció; los asientos se liberaron.' : `No se puede ${accion}: el viaje está ${v.estado}.`;
   throw new ErrorHttp(409, msg, { estado: v.estado });
 }
 

@@ -5,14 +5,16 @@ import Aviso from '../../../../components/ui/Aviso';
 import Cargando from '../../../../components/ui/Cargando';
 import ConfirmModal from '../../../../components/ui/ConfirmModal/ConfirmModal';
 import CuentaRegresiva from '../../components/CuentaRegresiva';
+import { useParametros } from '../../../../lib/parametros';
 import ReservaSteps from '../../components/ReservaSteps';
 import ViajeDetalle from '../../components/ViajeDetalle';
 import { cancelarViaje, confirmarViaje, obtenerViaje } from '../../services/ViajeService';
 import { ViajeReserva, codigoReserva, mensajeError, soles } from '../../utils/ReservaUtil';
 import { btnPrimario, btnSecundario, titulo } from '../../../../lib/estilos';
 
-// Ruta: /resumen/:id (VIAJERO). Resumen de la compra con el hold de 10 min; aquí se confirma o cancela.
+// Ruta: /resumen/:id (VIAJERO). Resumen de la compra con el hold de N min (parámetro); aquí se confirma o cancela.
 function Resumen() {
+  const { hold_minutos } = useParametros();
   const { id } = useParams();
   const navigate = useNavigate();
   const [viaje, setViaje] = useState<ViajeReserva | null>(null);
@@ -69,7 +71,7 @@ function Resumen() {
           <aside className="vidrio rounded-3xl p-6 lg:sticky lg:top-24">
             {viaje.estado === 'PENDIENTE' ? (
               <>
-                <CuentaRegresiva restante={restante} />
+                <CuentaRegresiva restante={restante} total={hold_minutos * 60} />
                 <p className="mt-4 text-center text-[0.9rem] text-tinta-suave">Confirma antes de que se acabe el tiempo.</p>
               </>
             ) : null}
@@ -88,7 +90,6 @@ function Resumen() {
                 <button className={btnPrimario} onClick={() => navigate('/')}>Buscar otro viaje</button>
               )}
             </div>
-            <p className="mt-4 text-[0.8rem] leading-relaxed text-tinta-suave">El pago en línea aún no está habilitado: al confirmar, la reserva queda registrada directamente.</p>
           </aside>
         </div>
       )}

@@ -1,15 +1,16 @@
-import { ReactNode, useMemo } from 'react';
+import { ReactNode } from 'react';
 import { Formik, Form, Field, ErrorMessage, FormikProps } from 'formik';
 import * as Yup from 'yup';
 import { ArrowLeftRight, CalendarDays, ChevronDown, MapPin, Minus, Plus, Search, Users } from 'lucide-react';
-import { MAX_PASAJEROS, SearchValues, Terminal, hoyLocal } from '../utils/BuscarViajeUtil';
+import { Departamento, SearchValues, hoyLocal } from '../utils/BuscarViajeUtil';
+import { useParametros } from '../../../lib/parametros';
 import { btnPrimario, errorCampo } from '../../../lib/estilos';
 
 const Schema = Yup.object().shape({
   origen: Yup.string().required('Elige el origen'),
   destino: Yup.string().required('Elige el destino').notOneOf([Yup.ref('origen')], 'Debe ser distinto al origen'),
   salida: Yup.string().required('Elige la fecha').test('no-pasada', 'La fecha ya pasó', (v) => !v || v >= hoyLocal()),
-  pasajeros: Yup.number().min(1, 'Mínimo 1').max(MAX_PASAJEROS, `Máximo ${MAX_PASAJEROS}`).required('Requerido'),
+  pasajeros: Yup.number().min(1, 'Mínimo 1').required('Requerido'),
 });
 
 const celda = 'group relative flex min-w-0 flex-col rounded-2xl px-4 pb-2 pt-3 transition hover:bg-brand-soft/60 focus-within:bg-brand-soft/60';
@@ -17,7 +18,7 @@ const rotulo = 'mb-0.5 flex items-center gap-1.5 text-[0.75rem] font-semibold te
 const control = 'w-full min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent p-0 pr-5 text-[1.02rem] font-semibold text-tinta focus:outline-none';
 
 interface Props {
-  terminales: Terminal[];
+  departamentos: Departamento[];
   inicial?: Partial<SearchValues>;
   enviando?: boolean;
   onBuscar: (v: SearchValues) => void | Promise<void>;
@@ -25,24 +26,13 @@ interface Props {
 }
 
 // Buscador con forma de pase de abordar: origen ⇄ destino, fecha, pasajeros
-const BuscadorViaje = ({ terminales, inicial, enviando, onBuscar, extra }: Props) => {
-  const grupos = useMemo(() => {
-    const m = new Map<string, Terminal[]>();
-    terminales.forEach((t) => {
-      const k = t.Provincia?.nombre ?? 'Otros';
-      m.set(k, [...(m.get(k) ?? []), t]);
-    });
-    return [...m.entries()];
-  }, [terminales]);
-
+// Como redBus: se viaja de departamento a departamento ("Arequipa → Puno"); el terminal se elige en los resultados
+const BuscadorViaje = ({ departamentos, inicial, enviando, onBuscar, extra }: Props) => {
+  const { max_pasajeros: maxPasajeros } = useParametros();
   const opciones = (
     <>
-      <option value="">Elige un terminal</option>
-      {grupos.map(([prov, lista]) => (
-        <optgroup key={prov} label={prov}>
-          {lista.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-        </optgroup>
-      ))}
+      <option value="">Elige un departamento</option>
+      {departamentos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
     </>
   );
 
@@ -91,7 +81,7 @@ const BuscadorViaje = ({ terminales, inicial, enviando, onBuscar, extra }: Props
                   <Minus className="h-3.5 w-3.5" />
                 </button>
                 <span className="font-display text-[1.05rem] font-bold" aria-live="polite">{values.pasajeros}</span>
-                <button type="button" aria-label="Más pasajeros" disabled={values.pasajeros >= MAX_PASAJEROS}
+                <button type="button" aria-label="Más pasajeros" disabled={values.pasajeros >= maxPasajeros}
                   onClick={() => setFieldValue('pasajeros', values.pasajeros + 1)}
                   className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-brand/25 bg-white text-brand transition hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:opacity-35">
                   <Plus className="h-3.5 w-3.5" />
@@ -100,7 +90,7 @@ const BuscadorViaje = ({ terminales, inicial, enviando, onBuscar, extra }: Props
             </div>
 
             <button type="submit" disabled={!isValid || isSubmitting || enviando} className={`${btnPrimario} min-h-14 lg:px-7`}>
-              <Search className="h-5 w-5" /> {isSubmitting || enviando ? 'Buscando…' : 'Buscar'}
+              <Search className="h-5 w-5" /> {isSubmitting || enviando ? 'Buscando…' : 'Buscar pasajes'}
             </button>
           </div>
           {extra}

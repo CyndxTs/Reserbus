@@ -83,6 +83,11 @@ const ItinerarioCard = ({ it, onElegir }: Props) => {
                   {i < it.secciones.length - 1 && <span className="absolute left-[4px] top-4 h-[calc(100%-0.5rem)] w-0.5 bg-brand/20" />}
                   <div className="text-[0.95rem] font-semibold">{s.origen} → {s.destino} <span className="font-normal text-tinta-suave">· {hora(s.salida_local)} a {hora(s.llegada_local)}</span></div>
                   <div className="text-[0.85rem] text-tinta-suave">{s.empresa} · {s.tipo_bus} · Bus {s.placa} · {soles(s.precio_base)}</div>
+                  {s.servicios?.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {s.servicios.map((sv) => <span key={sv.id} className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[0.72rem] font-semibold text-brand-dark">{sv.nombre}</span>)}
+                    </div>
+                  )}
                   {i < it.secciones.length - 1 && (
                     <div className="mt-2 flex items-center gap-1.5 text-[0.8rem] font-semibold text-senal-dark"><Repeat2 className="h-3.5 w-3.5" /> Trasbordo en {s.destino}</div>
                   )}

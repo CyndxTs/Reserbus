@@ -24,6 +24,7 @@ function manejadorErrores(err, req, res, next) {
 
   const pg = err.parent || err.original || {};
   if (err.code === 'email_exists') return res.status(409).json({ error: 'Ese correo ya está registrado.' });
+  if (err.code === 'weak_password') return res.status(400).json({ error: 'La contraseña es demasiado débil. Usa al menos 6 caracteres.' });
   if (err.name === 'SequelizeUniqueConstraintError') {
     return res.status(409).json({ error: MENSAJES_CONSTRAINT[pg.constraint] || 'Ya existe un registro con esos datos.', detalle: pg.detail });
   }

@@ -1,6 +1,14 @@
-import { pendiente } from '../../../lib/todo';
+import axios from 'axios';
+import { errorDe } from '../../../lib/errores';
 
 export interface MensajeContacto { nombre: string; email: string; mensaje: string }
 
-// TODO(server): POST /api/contacto
-export const enviarMensaje = (_m: MensajeContacto) => pendiente('POST /api/contacto (enviar mensaje de contacto)');
+// POST /api/contacto
+export async function enviarMensaje(m: MensajeContacto): Promise<{ ok: boolean; mensaje: string }> {
+  try {
+    await axios.post('/api/contacto', m);
+    return { ok: true, mensaje: '¡Mensaje enviado! Te responderemos por correo.' };
+  } catch (e) {
+    return { ok: false, mensaje: errorDe(e, 'No se pudo enviar el mensaje.').mensaje };
+  }
+}

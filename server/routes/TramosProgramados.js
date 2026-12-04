@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { TramoProgramado, Plan, PlanTrabajador } = require('../models');
+const { TramoProgramado, Plan } = require('../models');
 const { requireAuth, requireRol } = require('../middleware/auth');
 const { ErrorHttp } = require('../lib/errores');
 const { consultar, expirarViajes } = require('../lib/sql');
@@ -31,16 +31,12 @@ router.get('/', requireAuth, requireRol('EMPRESA'), async (req, res) => {
   ));
 });
 
-// Tiempos reales al operar: { salida_real, llegada_real } en ISO UTC, o "now".
-// Lo puede hacer la empresa o un chofer asignado al plan.
-router.patch('/:id/tiempos', requireAuth, requireRol('EMPRESA', 'CHOFER'), async (req, res) => {
+// Tiempos reales al operar: { salida_real, llegada_real } en ISO UTC, "now" o null (borrar).
+// Los registra la empresa (los choferes no entran a la web).
+router.patch('/:id/tiempos', requireAuth, requireRol('EMPRESA'), async (req, res) => {
   const tp = await TramoProgramado.findByPk(req.params.id);
   const plan = tp && await Plan.findByPk(tp.id_plan);
   if (!tp || plan.id_empresa !== req.auth.id_empresa) throw new ErrorHttp(404, 'Tramo programado no encontrado.');
-  if (req.auth.rol === 'CHOFER') {
-    const asignado = await PlanTrabajador.findOne({ where: { id_plan: tp.id_plan, id_trabajador: req.auth.perfil.id } });
-    if (!asignado) throw new ErrorHttp(403, 'No estás asignado a este plan.');
-  }
   const f = (v) => (v === 'now' ? new Date() : v);
   const cambios = {};
   if (req.body.salida_real !== undefined) cambios.salida_real = f(req.body.salida_real);

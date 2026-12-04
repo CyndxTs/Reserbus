@@ -1,9 +1,9 @@
-const TOTAL = 600;            // el hold dura 10 minutos
 const R = 52;
 const C = 2 * Math.PI * R;
 
 // Anillo de tiempo del hold: violeta mientras sobra tiempo, naranja señal en el último minuto
-const CuentaRegresiva = ({ restante }: { restante: number }) => {
+const CuentaRegresiva = ({ restante, total }: { restante: number; total: number }) => {
+  const TOTAL = Math.max(total, 1);   // segundos que dura el hold (parámetro del administrador)
   const mm = String(Math.floor(restante / 60)).padStart(2, '0');
   const ss = String(restante % 60).padStart(2, '0');
   const urgente = restante <= 60;

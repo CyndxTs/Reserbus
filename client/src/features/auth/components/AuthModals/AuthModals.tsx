@@ -28,6 +28,12 @@ const SignUpSchema = Yup.object().shape({
     .required('Requerido'),
   nombres: Yup.string().matches(/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/, 'Solo letras').required('Requerido'),
   apellidos: Yup.string().matches(/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/, 'Solo letras').required('Requerido'),
+  tipoDocumento: Yup.string().oneOf(['DNI', 'CE', 'PASAPORTE']).required('Requerido'),
+  numeroDocumento: Yup.string().required('Requerido').when('tipoDocumento', {
+    is: 'DNI',
+    then: (s) => s.matches(/^\d{8}$/, '8 dígitos'),
+    otherwise: (s) => s.matches(/^[A-Za-z0-9]{6,20}$/, '6 a 20 letras o números'),
+  }),
   acceptedTerms: Yup.boolean().oneOf([true], 'Debes aceptar los términos y condiciones'),
 });
 
@@ -51,7 +57,7 @@ const botonGoogle =
 const divisor =
   "flex items-center gap-3 text-[0.8rem] text-tinta-suave before:h-px before:flex-1 before:bg-brand/15 before:content-[''] after:h-px after:flex-1 after:bg-brand/15 after:content-['']";
 
-const GoogleIcon = () => (
+export const GoogleIcon = () => (
   <svg viewBox="0 0 48 48" aria-hidden="true" className="h-5 w-5">
     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
     <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
@@ -107,7 +113,7 @@ const Frame = ({ onClose, adOnLeft, children }: FrameProps) => {
 const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) => {
   const navigate = useNavigate();
   const { signInWithPassword, signInWithGoogle, signUp, sendPasswordReset } = useClient();
-  const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ title: string; text: string; enlace?: string } | null>(null);
 
   if (!mode) return null;
 
@@ -121,9 +127,10 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
     const res = await signInWithPassword(values.email, values.password);
     if (res.ok) {
       close();
+      // Un viajero se queda donde estaba (puede estar a mitad de una compra). Si falta confirmar su correo,
+      // GuardaVerificacion lo lleva a /confirmar-correo.
       if (res.clientType === 'EMPRESA') navigate('/empresa');
       else if (res.clientType === 'ADMINISTRADOR') navigate('/admin');
-      else if (!window.location.pathname.startsWith('/reservar')) navigate('/');
     } else {
       setFieldValue('password', '', false);
       setFieldError('email', res.error);
@@ -140,18 +147,18 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
       password: values.password,
       nombres: values.nombres.trim(),
       apellidos: values.apellidos.trim(),
+      tipo_documento: values.tipoDocumento,
+      numero_documento: values.numeroDocumento.trim(),
+      acepta_terminos: values.acceptedTerms,
     });
     if (!res.ok) {
       setFieldError('email', res.error);
       setFieldValue('password', '', false);
       setFieldValue('confirmPassword', '', false);
-    } else if (res.needsConfirmation) {
-      setNotice({
-        title: '¡Revisa tu correo!',
-        text: `Te enviamos un enlace de confirmación a ${values.email}. Ábrelo para activar tu cuenta y luego inicia sesión.`,
-      });
     } else {
+      // La cuenta todavía NO existe: se envió un código al correo y se confirma en su propia pantalla
       close();
+      navigate('/confirmar-correo');
     }
     setSubmitting(false);
   };
@@ -164,7 +171,8 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
     if (res.ok) {
       setNotice({
         title: '¡Listo!',
-        text: 'Si el correo está registrado, te enviamos un enlace para crear o restablecer tu contraseña.',
+        text: 'Si el correo está registrado, te enviamos un enlace para crear o restablecer tu contraseña. Revisa también la carpeta de spam.',
+        enlace: res.enlaceDev,
       });
     } else {
       setFieldError('email', res.error);
@@ -177,6 +185,11 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
       <Frame onClose={close} adOnLeft={true} illustration="/Illustration_1.png">
         <div className={tituloIn}>{notice.title}</div>
         <p className="m-0 text-[1rem] leading-relaxed text-tinta-suave">{notice.text}</p>
+        {notice.enlace && (
+          <p className="m-0 rounded-xl bg-senal-soft px-3 py-2.5 text-[0.88rem] text-tinta">
+            Modo desarrollo (sin Brevo): <a href={notice.enlace} className="font-semibold text-brand">abrir el enlace</a>
+          </p>
+        )}
         <button type="button" className={boton} onClick={close}>Entendido</button>
       </Frame>
     );
@@ -241,6 +254,8 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
             nombres: '',
             apellidos: '',
             confirmPassword: '',
+            tipoDocumento: 'DNI',
+            numeroDocumento: '',
             acceptedTerms: false,
           }}
           validationSchema={SignUpSchema}
@@ -276,6 +291,22 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
                   <Field id="apellidos" name="apellidos" type="text" className={inputUp} />
                 </div>
               </div>
+              <div className="grid grid-cols-[0.8fr_1.2fr] gap-2">
+                <div className={campo}>
+                  <div className={etiqueta}><label htmlFor="tipoDocumento">Documento</label></div>
+                  <Field as="select" id="tipoDocumento" name="tipoDocumento" className={inputUp}>
+                    <option value="DNI">DNI</option><option value="CE">Carné de extranjería</option><option value="PASAPORTE">Pasaporte</option>
+                  </Field>
+                </div>
+                <div className={campo}>
+                  <div className={etiqueta}>
+                    <label htmlFor="numeroDocumento">Número</label>
+                    <ErrorMessage name="numeroDocumento" component="div" className={errorCampo} />
+                  </div>
+                  <Field id="numeroDocumento" name="numeroDocumento" inputMode={values.tipoDocumento === 'DNI' ? 'numeric' : 'text'} className={inputUp} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
               <div className={campo}>
                 <div className={etiqueta}>
                   <label htmlFor="password">Contraseña</label>
@@ -290,10 +321,11 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
                 </div>
                 <Field id="confirmPassword" name="confirmPassword" type="password" className={inputUp} />
               </div>
+              </div>
               <div className="flex flex-row items-center gap-2 text-[0.9rem] text-tinta-suave">
                 <Field type="checkbox" id="acceptedTerms" name="acceptedTerms" />
                 <label htmlFor="acceptedTerms">
-                  Acepto los <a href="#" className="font-semibold text-brand underline-offset-4 hover:underline">términos y condiciones</a>
+                  Acepto los <a href="/terminos" target="_blank" rel="noreferrer" className="font-semibold text-brand underline-offset-4 hover:underline">términos y condiciones</a>
                 </label>
               </div>
               <button
@@ -301,8 +333,11 @@ const AuthModals = ({ mode, initialEmail, onClose, onSwitch }: AuthModalsProps) 
                 className={boton}
                 disabled={!values.acceptedTerms || !isValid || isSubmitting}
               >
-                Registrarse
+                Continuar y confirmar correo
               </button>
+              <p className="m-0 text-center text-[0.8rem] text-tinta-suave">
+                Te enviaremos un código de 6 dígitos para confirmar tu correo. Tu cuenta se crea al confirmarlo.
+              </p>
               <p className="my-2 text-[0.92rem] text-tinta-suave">
                 ¿Ya tiene una cuenta?{' '}
                 <a href="#" className="font-semibold text-brand underline-offset-4 hover:underline" onClick={(e) => { e.preventDefault(); switchTo('signin', values.email); }}>

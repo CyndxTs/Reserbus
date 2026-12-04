@@ -90,3 +90,61 @@
     }
   }
 }
+
+/* Paneles: hoja lateral, fondo y avisos */
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hoja { from { transform: translateX(32px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes toast { from { transform: translateY(8px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Barras de desplazamiento con la paleta */
+* { scrollbar-color: rgb(79 47 240 / 0.28) transparent; scrollbar-width: thin; }
+input, textarea { caret-color: var(--color-brand); }
+
+/* ---------------------------------------------------------------------------------------------
+   Capa de movimiento (taste-skill): el hero entra una vez, los botones responden al puntero,
+   las tarjetas con enlace se elevan 2px. Nada se mueve por hacer scroll.
+   --------------------------------------------------------------------------------------------- */
+:root { --m-ease-enter: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Entrada del hero: cada línea del h1 sube desde su máscara; lo demás aparece 12px después */
+@keyframes linea-sube { from { transform: translateY(105%); } to { transform: translateY(0); } }
+@keyframes sube-12 { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes asienta { from { transform: scale(0.98); } to { transform: none; } }
+.entra-linea { display: block; overflow: hidden; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.entra-linea > span { display: block; animation: linea-sube 700ms var(--m-ease-enter) both; }
+.entra-linea:nth-child(2) > span { animation-delay: 80ms; }
+.entra-linea:nth-child(3) > span { animation-delay: 160ms; }
+.entra-sigue { animation: sube-12 520ms var(--m-ease-enter) both; animation-delay: calc(380ms + var(--i, 0) * 60ms); }
+.entra-bloque { animation: asienta 900ms var(--m-ease-enter) both; }
+
+/* Botones: suben 1px al pasar y se hunden al presionar (solo con puntero fino) */
+@media (hover: hover) and (pointer: fine) {
+  .boton-mov { transition: transform 150ms ease-out, background-color 150ms, border-color 150ms, box-shadow 150ms; }
+  .boton-mov:hover:not(:disabled) { transform: translateY(-1px); }
+  .boton-mov:active:not(:disabled) { transform: translateY(1px) scale(0.985); transition-duration: 90ms; }
+  /* Tarjeta con enlace: se eleva 2px y su borde se oscurece un paso */
+  .levanta { transition: transform 180ms ease-out, border-color 180ms, box-shadow 180ms; }
+  .levanta:hover { transform: translateY(-2px); box-shadow: 0 12px 24px -12px rgb(27 22 71 / 0.18); }
+}
+.boton-mov:focus-visible, .levanta:focus-visible { outline: 2px solid var(--color-senal); outline-offset: 2px; }
+
+/* Pulso que recorre una línea del diagrama de trasbordo (bucle de 3 s) */
+@keyframes recorre-a { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 46% { offset-distance: 100%; opacity: 1; } 50%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes recorre-b { 0%, 50% { offset-distance: 0%; opacity: 0; } 58% { opacity: 1; } 96% { offset-distance: 100%; opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+.pulso-a { offset-path: path('M40 75 L260 75'); animation: recorre-a 3.2s ease-in-out infinite; }
+.pulso-b { offset-path: path('M260 75 L480 75'); animation: recorre-b 3.2s ease-in-out infinite; }
+.pausa-bucles .pulso-a, .pausa-bucles .pulso-b { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .entra-linea > span, .entra-sigue, .entra-bloque { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .pulso-a, .pulso-b { animation: none !important; opacity: 0 !important; }
+}
+
+/* Panel de tareas: entra desde abajo y sale igual cuando se queda sin tareas */
+@keyframes panel-entra { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes panel-sale { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(16px) scale(0.98); } }
+/* Fila de tarea que llega al panel */
+@keyframes fila-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*="animation:panel-entra"], [class*="animation:panel-sale"], [class*="animation:fila-entra"] { animation: none !important; }
+}

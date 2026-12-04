@@ -42,8 +42,11 @@ async function mapaAsientos(idTramoProgramado) {
   const [tp] = await consultar(
     `SELECT tp.id, tp.id_plan, tp.salida_estimada, tp.llegada_estimada,
             tb.id AS id_tipo_bus, tb.nombre AS tipo_bus, tb.filas, tb.asientos_por_fila, tb.total_asientos,
-            b.placa
+            b.placa, tor.nombre AS origen, tde.nombre AS destino
        FROM reserbus.tramo_programado tp
+       JOIN reserbus.tramo t ON t.id = tp.id_tramo
+       JOIN reserbus.terminal tor ON tor.id = t.id_terminal_origen
+       JOIN reserbus.terminal tde ON tde.id = t.id_terminal_destino
        JOIN reserbus.bus b ON b.id = tp.id_bus
        JOIN reserbus.tipo_bus tb ON tb.id = b.id_tipo_bus
       WHERE tp.id = :id`,

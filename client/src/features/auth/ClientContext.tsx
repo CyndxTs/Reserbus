@@ -4,19 +4,35 @@ import React, {
 import axios, { AxiosError } from 'axios';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
-import { API_URL } from '../../lib/api';
+import { API_URL, EVENTO_SESION_EXPIRADA } from '../../lib/api';
+import { errorDe } from '../../lib/errores';
+import {
+  EnvioCodigo, TipoDoc, DatosViajero, solicitarRegistro, confirmarRegistro, enviarCompletarPerfil,
+} from './services/AuthService';
+import { guardarDestino } from './utils/DestinoUtil';
 
 // Perfiles tal como los devuelve el server (GET /api/auth/me). El correo NO está en la BD del
 // proyecto (vive en auth.users), así que se agrega aquí desde la sesión de Supabase.
-export interface Viajero {
+export interface PaisRef { id: number; nombre: string; desfase_utc_min?: number; codigo_telefono: string }
+// Teléfono opcional SIN código de país: el código sale de Pais.codigo_telefono (ej. 51 para Perú)
+interface CamposTelefono {
+  id_pais?: number | null;
+  telefono?: string | null;
+  telefono_verificado_en?: string | null;
+  Pais?: PaisRef | null;
+}
+export type TipoDocumentoCuenta = 'DNI' | 'CE' | 'PASAPORTE';
+export interface Viajero extends CamposTelefono {
   id: number;
   auth_id: string;
   correo_electronico: string;
   nombres: string;
-  apellidos: string;
+  apellidos: string | null;            // null si Google no los entregó por separado
+  tipo_documento?: TipoDocumentoCuenta | null;     // se precargan como pasajero 1 al reservar
+  numero_documento?: string | null;
 }
 // Trabajador de una empresa (ADMINISTRATIVO -> rol EMPRESA, CHOFER -> rol CHOFER)
-export interface Empresa {
+export interface Empresa extends CamposTelefono {
   id: number;
   auth_id: string;
   id_empresa: number;
@@ -27,7 +43,7 @@ export interface Empresa {
   activo: boolean;
   Empresa?: { id: number; nombre: string; activa: boolean };
 }
-export interface Administrador {
+export interface Administrador extends CamposTelefono {
   id: number;
   auth_id: string;
   correo_electronico: string;
@@ -46,44 +62,74 @@ const ROL_A_TIPO: Record<string, ClientType> = {
   VIAJERO: 'VIAJERO',
 };
 
-interface Perfil { client: ClientData; clientType: ClientType }
+interface Perfil { client: ClientData; clientType: ClientType; expiraEn: string | null; completo: boolean }
 
-type SignInResult = { ok: true; clientType: ClientType } | { ok: false; error: string };
-type SignUpResult = { ok: boolean; needsConfirmation?: boolean; error?: string };
+// Sesión de trabajo de 8 h (administrador y trabajador) que venció o se cerró
+export interface SesionExpirada { mensaje: string; clientType: ClientType | null; correo: string }
+const CLAVE_EXPIRADA = 'reserbus_sesion_expirada';
+const leerExpirada = (): SesionExpirada | null => {
+  try { return JSON.parse(sessionStorage.getItem(CLAVE_EXPIRADA) || 'null'); } catch { return null; }
+};
+
+// needsVerification: la cuenta existe pero aún no confirmó el correo -> /confirmar-correo
+type SignInResult = { ok: true; clientType: ClientType; needsVerification?: boolean } | { ok: false; error: string };
+type SignUpResult = { ok: true } | { ok: false; error: string };
+
+// Correo por confirmar. 'registro' = se registró con correo y contraseña (la cuenta aún NO existe; código por correo);
+// 'google' = entró con Google y aún no tiene perfil: completa sus datos en /completar-perfil (sin código).
+export interface VerificacionPendiente { modo: 'registro' | 'google'; correo: string }
+export type ResultadoCodigo = { ok: true; envio: EnvioCodigo } | { ok: false; error: string; reintentarEn?: number };
 
 interface ClientContextType {
   client: ClientData | null;
   clientType: ClientType | null;
   loading: boolean;
   signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
-  signInWithGoogle: () => Promise<void>;
-  signUp: (v: { email: string; password: string; nombres: string; apellidos: string }) => Promise<SignUpResult>;
-  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  signInWithGoogle: (destino?: string) => Promise<void>;
+  signUp: (v: { email: string; password: string; nombres: string; apellidos: string; tipo_documento: TipoDoc; numero_documento: string; acepta_terminos: boolean }) => Promise<SignUpResult>;
+  pendingVerification: VerificacionPendiente | null;
+  lastCodeSent: EnvioCodigo | null;                        // último envío (para el contador de reenvío)
+  resendCode: () => Promise<ResultadoCodigo>;
+  confirmEmail: (codigo: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  cancelVerification: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string; enlaceDev?: string }>;
   updatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  sesionExpiraEn: string | null;                 // fin de la sesión de 8 h (solo administrador y trabajador)
+  sesionExpirada: SesionExpirada | null;
+  olvidarSesionExpirada: () => void;
+  perfilIncompleto: boolean;                     // viajero sin apellidos o documento -> /completar-perfil
+  completarPerfil: (d: Partial<DatosViajero>) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 const ClientContext = createContext<ClientContextType | undefined>(undefined);
 
-// Pide el perfil al server. Si la cuenta de Supabase (correo o Google) aún no tiene perfil,
-// el server responde 403 SIN_PERFIL y se crea el de VIAJERO con POST /api/auth/registro.
+// La cuenta de Supabase existe pero NO tiene perfil: falta confirmar el correo con el código de 6 dígitos
+class SinPerfilError extends Error {}
+class SesionExpiradaError extends Error {}
+
+// Pide el perfil al server (GET /api/auth/me)
 async function fetchPerfil(session: Session): Promise<Perfil> {
-  const headers = { Authorization: `Bearer ${session.access_token}` };
   let data;
   try {
-    ({ data } = await axios.get(`${API_URL}/api/auth/me`, { headers }));
+    ({ data } = await axios.get(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${session.access_token}` } }));
   } catch (e) {
-    const err = e as AxiosError<{ codigo?: string }>;
-    if (err.response?.status !== 403 || err.response.data?.codigo !== 'SIN_PERFIL') throw e;
-    // Correo+contraseña: los nombres vienen del formulario (metadata). Google: el server los deduce del token.
-    const meta = session.user.user_metadata ?? {};
-    const body = meta.nombres ? { nombres: meta.nombres, apellidos: meta.apellidos ?? '' } : {};
-    ({ data } = await axios.post(`${API_URL}/api/auth/registro`, body, { headers }));
+    const err = e as AxiosError<{ codigo?: string; error?: string }>;
+    if (err.response?.status === 403 && err.response.data?.codigo === 'SIN_PERFIL') throw new SinPerfilError();
+    if (err.response?.status === 401 && err.response.data?.codigo === 'SESION_EXPIRADA') throw new SesionExpiradaError(err.response.data?.error ?? '');
+    throw e;
   }
   const client = { ...data.perfil, correo_electronico: session.user.email ?? '' } as ClientData;
-  return { client, clientType: ROL_A_TIPO[data.rol] ?? 'VIAJERO' };
+  return { client, clientType: ROL_A_TIPO[data.rol] ?? 'VIAJERO', expiraEn: data.sesion?.expira_en ?? null, completo: data.completo !== false };
 }
+
+// Registro con correo y contraseña pendiente de confirmar (se guarda en la pestaña por si recarga la página)
+interface RegistroPendiente { correo: string; nombres: string; apellidos: string; tipo_documento: TipoDoc; numero_documento: string; contrasenia: string; envio: EnvioCodigo | null }
+const CLAVE_REGISTRO = 'reserbus_registro_pendiente';
+const leerRegistro = (): RegistroPendiente | null => {
+  try { return JSON.parse(sessionStorage.getItem(CLAVE_REGISTRO) || 'null'); } catch { return null; }
+};
 
 const statusDe = (e: unknown) => (e as AxiosError).response?.status;
 
@@ -93,7 +139,50 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [sinPerfil, setSinPerfil] = useState<string | null>(null);          // correo de la cuenta de Google sin perfil
+  const [registro, setRegistro] = useState<RegistroPendiente | null>(leerRegistro);
+  const [envio, setEnvio] = useState<EnvioCodigo | null>(() => leerRegistro()?.envio ?? null);
   const cache = useRef<{ token: string; promise: Promise<Perfil> } | null>(null);
+  const [sesionExpiraEn, setSesionExpiraEn] = useState<string | null>(null);
+  const [perfilIncompleto, setPerfilIncompleto] = useState(false);
+  const [sesionExpirada, setSesionExpirada] = useState<SesionExpirada | null>(leerExpirada);
+  const tipoRef = useRef<ClientType | null>(null);
+  tipoRef.current = clientType;
+  const correoRef = useRef('');
+  correoRef.current = session?.user.email ?? correoRef.current;
+
+  // La sesión de trabajo terminó (8 h, cerrada en otro lado o el server la rechazó): se cierra la sesión local
+  // y se muestra la pantalla para volver a entrar.
+  const expirarSesion = useCallback(async (mensaje?: string, tipo?: ClientType | null) => {
+    const info: SesionExpirada = {
+      mensaje: mensaje && /cerraste/i.test(mensaje) ? mensaje : 'Tu sesión de trabajo de 8 horas terminó. Vuelve a iniciar sesión para seguir donde te quedaste.',
+      clientType: tipo ?? tipoRef.current, correo: correoRef.current,
+    };
+    sessionStorage.setItem(CLAVE_EXPIRADA, JSON.stringify(info));
+    setSesionExpirada(info);
+    cache.current = null;
+    setClient(null);
+    setClientType(null);
+    setSesionExpiraEn(null);
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }, []);
+  const olvidarSesionExpirada = useCallback(() => { sessionStorage.removeItem(CLAVE_EXPIRADA); setSesionExpirada(null); }, []);
+
+  // El server avisa con 401 SESION_EXPIRADA (interceptor de axios)
+  useEffect(() => {
+    const f = (e: Event) => { if (tipoRef.current === 'ADMINISTRADOR' || tipoRef.current === 'EMPRESA') expirarSesion((e as CustomEvent<string>).detail); };
+    window.addEventListener(EVENTO_SESION_EXPIRADA, f);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, f);
+  }, [expirarSesion]);
+
+  // Y también por reloj, justo cuando se cumplen las 8 h
+  useEffect(() => {
+    if (!sesionExpiraEn) return;
+    const ms = new Date(sesionExpiraEn).getTime() - Date.now();
+    if (ms > 2 ** 31 - 1) return;
+    const t = setTimeout(() => expirarSesion(), Math.max(ms, 0));
+    return () => clearTimeout(t);
+  }, [sesionExpiraEn, expirarSesion]);
 
   // Evita pedir /api/auth/me dos veces para el mismo token (login manual + listener, StrictMode)
   const loadProfile = useCallback((s: Session) => {
@@ -127,6 +216,7 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
     if (!userId || !session) {
       setClient(null);
       setClientType(null);
+      setSinPerfil(null);
       setLoading(false);
       return;
     }
@@ -135,13 +225,21 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
     loadProfile(session)
       .then((p) => {
         if (cancelled) return;
+        setSinPerfil(null);
         setClient(p.client);
         setClientType(p.clientType);
+        setSesionExpiraEn(p.expiraEn);
+        setPerfilIncompleto(!p.completo);
+        sessionStorage.removeItem(CLAVE_EXPIRADA);
+        setSesionExpirada(null);
       })
       .catch(async (e) => {
         if (cancelled) return;
         setClient(null);
         setClientType(null);
+        if (e instanceof SesionExpiradaError) { await expirarSesion(e.message || undefined); return; }
+        // Google (o cuenta creada fuera del flujo) sin perfil: se queda la sesión y se pide confirmar el correo
+        if (e instanceof SinPerfilError) { setSinPerfil(session.user.email ?? ''); return; }
         // cuenta inexistente o deshabilitada: cerramos la sesión de Supabase
         if (statusDe(e) === 401 || statusDe(e) === 403) await supabase.auth.signOut();
       })
@@ -160,19 +258,26 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
     }
     try {
       const p = await loadProfile(data.session);
+      setSinPerfil(null);
       setClient(p.client);
       setClientType(p.clientType);
+      setSesionExpiraEn(p.expiraEn);
+      setPerfilIncompleto(!p.completo);
+      olvidarSesionExpirada();
       return { ok: true, clientType: p.clientType };
     } catch (e) {
+      if (e instanceof SinPerfilError) { setSinPerfil(email); return { ok: true, clientType: 'VIAJERO', needsVerification: true }; }
       if (statusDe(e) === 401 || statusDe(e) === 403) {
         await supabase.auth.signOut();
-        return { ok: false, error: 'Cuenta no disponible' };
+        const deshabilitada = (e as AxiosError<{ codigo?: string }>).response?.data?.codigo === 'DESHABILITADA';
+        return { ok: false, error: deshabilitada ? 'Tu cuenta está deshabilitada' : 'Cuenta no disponible' };
       }
       return { ok: false, error: 'Error del servidor' };
     }
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (destino?: string) => {
+    guardarDestino(destino);       // Google devuelve al inicio: se recuerda dónde estaba (o a dónde va) para volver ahí
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -182,28 +287,97 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
-  const signUp: ClientContextType['signUp'] = async ({ email, password, nombres, apellidos }) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { nombres, apellidos }, emailRedirectTo: window.location.origin },
-    });
-    if (error) {
-      return { ok: false, error: /already|registered/i.test(error.message) ? 'Correo ya registrado' : 'Error del servidor' };
+  // Registro con correo: NO crea la cuenta. Envía un código de 6 dígitos al correo y lleva a /confirmar-correo;
+  // la cuenta se crea (y se inicia sesión) cuando el código se confirma.
+  const signUp: ClientContextType['signUp'] = async ({ email, password, nombres, apellidos, tipo_documento, numero_documento, acepta_terminos }) => {
+    try {
+      const correo = email.trim().toLowerCase();
+      const envioNuevo = await solicitarRegistro({ correo_electronico: correo, nombres, apellidos, tipo_documento, numero_documento, acepta_terminos });
+      const pend: RegistroPendiente = { correo, nombres, apellidos, tipo_documento, numero_documento, contrasenia: password, envio: envioNuevo };
+      sessionStorage.setItem(CLAVE_REGISTRO, JSON.stringify(pend));
+      guardarDestino();
+      setRegistro(pend);
+      setEnvio(envioNuevo);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: errorDe(e, 'No se pudo enviar el código. Intenta de nuevo.').mensaje };
     }
-    // Supabase no avisa si el correo ya existe (anti-enumeración): devuelve identities vacías
-    if (data.user && data.user.identities?.length === 0) {
-      return { ok: false, error: 'Correo ya registrado' };
+  };
+
+  // Google sin perfil o viajero incompleto: crea / completa el perfil y lo vuelve a cargar
+  const completarPerfil: ClientContextType['completarPerfil'] = async (d) => {
+    try {
+      await enviarCompletarPerfil(d);
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return { ok: false, error: 'Tu sesión expiró. Vuelve a iniciar sesión.' };
+      cache.current = null;
+      const p = await loadProfile(data.session);
+      setSinPerfil(null);
+      setClient(p.client);
+      setClientType(p.clientType);
+      setPerfilIncompleto(!p.completo);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: errorDe(e, 'No se pudieron guardar tus datos.').mensaje };
     }
-    return { ok: true, needsConfirmation: !data.session };
+  };
+
+  const pendingVerification: VerificacionPendiente | null = sinPerfil !== null
+    ? { modo: 'google', correo: sinPerfil }
+    : registro ? { modo: 'registro', correo: registro.correo } : null;
+
+  // Vuelve a enviar el código (el server exige 60 s entre envíos)
+  const resendCode = async (): Promise<ResultadoCodigo> => {
+    try {
+      let e: EnvioCodigo;
+      if (registro) {
+        e = await solicitarRegistro({ correo_electronico: registro.correo, nombres: registro.nombres, apellidos: registro.apellidos, tipo_documento: registro.tipo_documento, numero_documento: registro.numero_documento, acepta_terminos: true });
+        const pend = { ...registro, envio: e };
+        sessionStorage.setItem(CLAVE_REGISTRO, JSON.stringify(pend));
+        setRegistro(pend);
+      } else return { ok: false, error: 'No hay nada por confirmar.' };
+      setEnvio(e);
+      return { ok: true, envio: e };
+    } catch (err) {
+      const d = errorDe(err, 'No se pudo enviar el código.');
+      return { ok: false, error: d.mensaje, reintentarEn: d.reintentarEn };
+    }
+  };
+
+  // Confirma el código. Registro: crea la cuenta y entra. Google: crea el perfil. En ambos casos queda
+  // con la sesión iniciada y el perfil cargado (quien llama decide a dónde volver).
+  const confirmEmail: ClientContextType['confirmEmail'] = async (codigo) => {
+    try {
+      if (!registro) return { ok: false, error: 'No hay nada por confirmar.' };
+      await confirmarRegistro({ correo_electronico: registro.correo, codigo, contrasenia: registro.contrasenia });
+      const res = await signInWithPassword(registro.correo, registro.contrasenia);
+      sessionStorage.removeItem(CLAVE_REGISTRO);
+      setRegistro(null);
+      setEnvio(null);
+      return res.ok ? { ok: true } : { ok: false, error: 'Tu cuenta se creó, pero no pudimos iniciar sesión. Inicia sesión con tu correo y contraseña.' };
+    } catch (e) {
+      return { ok: false, error: errorDe(e, 'No se pudo confirmar el código.').mensaje };
+    }
+  };
+
+  // Salir de la confirmación (el registro se descarta; la cuenta de Google sin perfil cierra sesión)
+  const cancelVerification = async () => {
+    sessionStorage.removeItem(CLAVE_REGISTRO);
+    setRegistro(null);
+    setEnvio(null);
+    if (sinPerfil !== null) { await supabase.auth.signOut(); setSinPerfil(null); }
   };
 
   // Sirve también para que quien entró con Google CREE una contraseña
+  // El correo lo envía el server por Brevo con un enlace a /crear-contrasena (no el correo genérico de Supabase).
+  // Sirve también para que quien entró con Google CREE una contraseña.
   const sendPasswordReset = async (email: string) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/restablecer`,
-    });
-    return error ? { ok: false, error: 'No se pudo enviar el correo. Intenta en unos minutos.' } : { ok: true };
+    try {
+      const { data } = await axios.post<{ enlace_dev?: string }>(`${API_URL}/api/auth/recuperar`, { correo_electronico: email });
+      return { ok: true, enlaceDev: data.enlace_dev };
+    } catch (e) {
+      return { ok: false, error: errorDe(e, 'No se pudo enviar el correo. Intenta en unos minutos.').mensaje };
+    }
   };
 
   const updatePassword = async (password: string) => {
@@ -213,18 +387,30 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
 
   // Vuelve a pedir el perfil al server (p. ej. después de editar datos en "Mi cuenta")
   const refreshProfile = async () => {
+    // refreshSession: tras cambiar el correo, el token nuevo lleva el correo nuevo
+    await supabase.auth.refreshSession().catch(() => undefined);
     const { data } = await supabase.auth.getSession();
     if (!data.session) return;
-    const p = await fetchPerfil(data.session);
     cache.current = null;
+    const p = await fetchPerfil(data.session);
     setClient(p.client);
     setClientType(p.clientType);
+    setSesionExpiraEn(p.expiraEn);
+    setPerfilIncompleto(!p.completo);
   };
 
+  // Cierra la sesión de trabajo en el server (el token deja de servir) y luego la de Supabase
   const logout = async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      await axios.post(`${API_URL}/api/auth/sesion/cerrar`, null, { headers: { Authorization: `Bearer ${data.session.access_token}` }, timeout: 4000 }).catch(() => undefined);
+    }
     await supabase.auth.signOut();
+    cache.current = null;
     setClient(null);
     setClientType(null);
+    setSesionExpiraEn(null);
+    setPerfilIncompleto(false);
   };
 
   return (
@@ -232,6 +418,8 @@ export const ClientProvider = ({ children }: { children: ReactNode }) => {
       value={{
         client, clientType, loading,
         signInWithPassword, signInWithGoogle, signUp, sendPasswordReset, updatePassword, logout, refreshProfile,
+        sesionExpiraEn, sesionExpirada, olvidarSesionExpirada, perfilIncompleto, completarPerfil,
+        pendingVerification, lastCodeSent: envio, resendCode, confirmEmail, cancelVerification,
       }}
     >
       {children}

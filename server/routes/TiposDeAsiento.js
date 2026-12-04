@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { paginacion, busqueda, sqlPagina, codigoRuta } = require('../lib/paginacion');
 const { TipoAsiento } = require('../models');
 const { requireAuth, requireRol } = require('../middleware/auth');
 const { requerir, propio } = require('../lib/errores');
@@ -8,7 +9,7 @@ const { requerir, propio } = require('../lib/errores');
 router.use(requireAuth, requireRol('EMPRESA'));
 
 router.get('/', async (req, res) => {
-  res.json(await TipoAsiento.findAll({ where: { id_empresa: req.auth.id_empresa }, order: [['id', 'ASC']] }));
+  res.json(await TipoAsiento.findAll({ where: { id_empresa: req.auth.id_empresa }, order: [['id', 'ASC']], ...(paginacion(req) || {}) }));
 });
 
 router.post('/', async (req, res) => {

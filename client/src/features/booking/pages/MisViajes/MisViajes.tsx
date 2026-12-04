@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Ticket } from 'lucide-react';
+import { ArrowRight, Download, Ticket } from 'lucide-react';
 import Pagina from '../../../../components/layout/Pagina';
 import Aviso from '../../../../components/ui/Aviso';
 import Cargando from '../../../../components/ui/Cargando';
@@ -8,6 +8,7 @@ import EstadoBadge from '../../components/EstadoBadge';
 import { misViajes } from '../../services/ViajeService';
 import { ViajeReserva, codigoReserva, diaCorto, horaCorta, soles } from '../../utils/ReservaUtil';
 import { btnPrimario, btnSecundario, chip, chipActivo, titulo } from '../../../../lib/estilos';
+import { useTareas } from '../../../tareas/TareasContext';
 
 type Pestana = 'proximos' | 'pasados' | 'cerrados';
 const PESTANAS: { id: Pestana; texto: string }[] = [
@@ -24,10 +25,12 @@ const pestanaDe = (v: ViajeReserva): Pestana => {
 
 // Ruta: /mis-viajes (VIAJERO). Un resumen por reserva; el detalle (y cancelar) está en /mis-viajes/:id
 function MisViajes() {
+  const { iniciarTarea } = useTareas();
   const navigate = useNavigate();
   const [viajes, setViajes] = useState<ViajeReserva[] | null>(null);
   const [error, setError] = useState(false);
   const [pestana, setPestana] = useState<Pestana>('proximos');
+  const [errorPdf, setErrorPdf] = useState<string | null>(null);
 
   useEffect(() => { misViajes().then(setViajes).catch(() => setError(true)); }, []);
 
@@ -41,7 +44,15 @@ function MisViajes() {
   return (
     <Pagina ancho="max-w-[900px]">
       <div className="py-8">
-        <h1 className={`${titulo} mb-6 text-[clamp(1.8rem,4vw,2.6rem)]`}>Mis viajes</h1>
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <h1 className={`${titulo} text-[clamp(1.8rem,4vw,2.6rem)]`}>Mis viajes</h1>
+          {viajes && viajes.length > 0 && (
+            <button type="button" className={btnSecundario} onClick={() => iniciarTarea('PDF_HISTORIAL')}>
+              <Download className="h-4 w-4" /> Descargar historial PDF
+            </button>
+          )}
+        </div>
+        {errorPdf && <div className="mb-4"><Aviso tipo="error">{errorPdf}</Aviso></div>}
 
         {error ? <Aviso tipo="error">No se pudieron cargar tus viajes. Recarga la página para intentar de nuevo.</Aviso>
           : viajes === null ? <Cargando />

@@ -10,6 +10,8 @@ export interface SignUpValues {
   nombres: string;
   apellidos: string;
   confirmPassword: string;
+  tipoDocumento: 'DNI' | 'CE' | 'PASAPORTE';
+  numeroDocumento: string;
   acceptedTerms: boolean;
 }
 export function formattedClientName(client: Client): string {

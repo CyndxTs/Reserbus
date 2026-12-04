@@ -1,21 +1,30 @@
 import axios from 'axios';
-import { pendiente } from '../../../lib/todo';
-import { Itinerario, Orden, Servicio } from '../utils/BuscarViajeUtil';
+import { Itinerario, Orden, PuntoTerminal, Servicio } from '../utils/BuscarViajeUtil';
 
 export interface ParametrosBusqueda {
-  origen: string | number;
-  destino: string | number;
+  origen: string | number;     // id de departamento
+  destino: string | number;    // id de departamento
+  embarque?: number[];         // terminales de origen elegidos (vacío = todos)
+  llegada?: number[];          // terminales de destino elegidos
   fecha: string;            // YYYY-MM-DD (día local del terminal de origen)
   pasajeros: number;
   orden?: Orden;
+  servicios?: number[];     // ids de servicios: solo buses que los tengan todos
 }
 
-// GET /api/busqueda
-export async function buscar(p: ParametrosBusqueda): Promise<Itinerario[]> {
-  const { data } = await axios.get<{ total: number; resultados: Itinerario[] }>('/api/busqueda', {
-    params: { origen: p.origen, destino: p.destino, fecha: p.fecha, pasajeros: p.pasajeros, orden: p.orden },
+export interface RespuestaBusqueda { total: number; resultados: Itinerario[]; embarques: PuntoTerminal[]; llegadas: PuntoTerminal[] }
+
+// GET /api/busqueda (de departamento a departamento; los terminales filtran los resultados)
+export async function buscar(p: ParametrosBusqueda): Promise<RespuestaBusqueda> {
+  const { data } = await axios.get<RespuestaBusqueda>('/api/busqueda', {
+    params: {
+      origen: p.origen, destino: p.destino, fecha: p.fecha, pasajeros: p.pasajeros, orden: p.orden,
+      ...(p.servicios?.length && { servicios: p.servicios.join(',') }),
+      ...(p.embarque?.length && { embarque: p.embarque.join(',') }),
+      ...(p.llegada?.length && { llegada: p.llegada.join(',') }),
+    },
   });
-  return data.resultados;
+  return data;
 }
 
 // GET /api/servicios
@@ -23,7 +32,3 @@ export async function listarServicios(): Promise<Servicio[]> {
   const { data } = await axios.get<Servicio[]>('/api/servicios');
   return data;
 }
-
-// TODO(server): /api/busqueda no recibe ni devuelve los servicios del bus (wifi, baño, etc.).
-export const filtrarPorServicios = (_servicios: string[]) =>
-  pendiente('filtrar resultados por servicios del bus (falta soporte en GET /api/busqueda)');

@@ -1,8 +1,8 @@
 import { format } from 'date-fns';
 
 export interface SearchValues {
-  origen: string;      // id de terminal (como texto, viene de un <select>)
-  destino: string;     // id de terminal
+  origen: string;      // id de departamento (como texto, viene de un <select>)
+  destino: string;     // id de departamento
   salida: string;      // YYYY-MM-DD (día local del terminal de origen)
   pasajeros: number;
 }
@@ -11,12 +11,18 @@ export interface Terminal {
   id: number;
   nombre: string;
   direccion: string;
-  Provincia?: { id: number; nombre: string };
+  Departamento?: { id: number; nombre: string };
 }
+
+export interface Departamento { id: number; id_pais: number; nombre: string; terminales: number }
+
+// Punto de embarque o de llegada con cuántos resultados tiene (chips de filtro en los resultados)
+export interface PuntoTerminal { id: number; nombre: string; resultados: number }
 
 export interface Servicio {
   id: number;
   nombre: string;
+  generico?: boolean;      // false = servicio propio de la empresa
 }
 
 // Una "sección" es el tramo de un itinerario que hace un mismo bus (de un plan de una empresa)
@@ -33,10 +39,15 @@ export interface Seccion {
   precio_base: number;
   libres: number;
   tramos_programados: number[];
+  servicios: Servicio[];     // servicios del bus de esta sección (wifi, baño, etc.)
 }
 
 // Un resultado = un itinerario (1 o más secciones, con trasbordos si cambia de bus/plan)
 export interface Itinerario {
+  id_terminal_origen: number;
+  id_terminal_destino: number;
+  terminal_origen: string;
+  terminal_destino: string;
   salida_local: string;
   llegada_local: string;
   duracion_min: number;
@@ -63,7 +74,6 @@ export interface LocationState {
 }
 
 export const hoyLocal = () => format(new Date(), 'yyyy-MM-dd');
-export const MAX_PASAJEROS = 8;
 
 // "YYYY-MM-DD HH:mm" -> "HH:mm"
 export const hora = (local: string) => (local ? local.slice(11, 16) : '--:--');

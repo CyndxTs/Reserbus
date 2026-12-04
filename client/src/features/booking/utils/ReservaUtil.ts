@@ -22,6 +22,8 @@ export interface MapaAsientos {
   pasillo_despues_de: number;
   rangos: RangoAsiento[];
   ocupados: string[];        // códigos "12A" con pasaje vigente
+  origen: string;            // paradas reales de este tramo
+  destino: string;
   libres: number;
 }
 

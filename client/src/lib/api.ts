@@ -16,9 +16,16 @@ export function setupAxiosAuth() {
   configurado = true;
 
   if (API_URL) axios.defaults.baseURL = API_URL;
+  // Cada pedido espera a lo mucho 30 s (las tareas reintentan solas hasta 3 veces)
+  axios.defaults.timeout = 30000;
 
   axios.interceptors.request.use(async (config) => {
     const url = config.url || '';
+    // Ninguna llamada sale hasta que termina el health check del arranque
+    if (!url.includes('/api/health')) {
+      const { listo } = await import('./health');
+      await listo;
+    }
     const esAbsoluta = /^https?:\/\//i.test(url);
     const haciaNuestraApi = !esAbsoluta || (!!API_URL && url.startsWith(API_URL));
 
@@ -30,4 +37,15 @@ export function setupAxiosAuth() {
     }
     return config;
   });
+
+  // Sesión de trabajo vencida (8 h) o cerrada: lo maneja ClientContext (pantalla "vuelve a iniciar sesión")
+  axios.interceptors.response.use(undefined, (error) => {
+    const d = error?.response?.data;
+    if (error?.response?.status === 401 && d && typeof d === 'object' && d.codigo === 'SESION_EXPIRADA') {
+      window.dispatchEvent(new CustomEvent(EVENTO_SESION_EXPIRADA, { detail: d.error }));
+    }
+    return Promise.reject(error);
+  });
 }
+
+export const EVENTO_SESION_EXPIRADA = 'reserbus:sesion-expirada';

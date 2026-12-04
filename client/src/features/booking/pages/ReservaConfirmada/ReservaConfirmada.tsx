@@ -6,7 +6,7 @@ import Aviso from '../../../../components/ui/Aviso';
 import Cargando from '../../../../components/ui/Cargando';
 import BoardingPass from '../../components/BoardingPass';
 import ViajeDetalle from '../../components/ViajeDetalle';
-import { enviarBoletoPorCorreo, descargarBoleto } from '../../services/BoletoService';
+import { useTareas } from '../../../tareas/TareasContext';
 import { obtenerViaje } from '../../services/ViajeService';
 import { ViajeReserva, fechaHora, mensajeError } from '../../utils/ReservaUtil';
 import { btnPrimario, btnSecundario, titulo } from '../../../../lib/estilos';
@@ -17,7 +17,7 @@ function ReservaConfirmada() {
   const navigate = useNavigate();
   const [viaje, setViaje] = useState<ViajeReserva | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [nota, setNota] = useState<string | null>(null);
+  const { iniciarTarea } = useTareas();
 
   const cargar = useCallback(async () => {
     try {
@@ -38,18 +38,17 @@ function ReservaConfirmada() {
               {ok ? 'Reserva confirmada' : viaje.estado === 'CANCELADO' ? 'Reserva cancelada' : 'Reserva expirada'}
             </h1>
             <p className="mx-auto mb-8 max-w-[32rem] text-center text-tinta-suave">
-              {ok ? 'Guarda tu código. También lo encuentras en Mis viajes.' : 'Esta reserva ya no está activa.'}
+              {ok ? 'Tu boleto está listo. Descárgalo o envíatelo al correo cuando quieras.' : 'Esta reserva ya no está activa.'}
               {viaje.cancelado_en && <> Cancelada el {fechaHora(viaje.cancelado_en)}.</>}
             </p>
             <div className="mb-8"><BoardingPass viaje={viaje} vigente={ok} /></div>
 
             {ok && (
               <div className="mb-6 flex flex-wrap justify-center gap-3">
-                <button className={btnSecundario} onClick={async () => setNota((await enviarBoletoPorCorreo(viaje.id)).mensaje)}><Mail className="h-4 w-4" /> Enviar a mi correo</button>
-                <button className={btnSecundario} onClick={async () => setNota((await descargarBoleto(viaje.id)).mensaje)}><Download className="h-4 w-4" /> Descargar boleto</button>
+                <button className={btnSecundario} onClick={() => iniciarTarea('CORREO_BOLETO', { id_viaje: viaje.id })}><Mail className="h-4 w-4" /> Enviar a mi correo</button>
+                <button className={btnSecundario} onClick={() => iniciarTarea('PDF_BOLETO', { id_viaje: viaje.id })}><Download className="h-4 w-4" /> Descargar boleto</button>
               </div>
             )}
-            {nota && <div className="mb-6"><Aviso tipo="info">{nota}</Aviso></div>}
 
             <ViajeDetalle viaje={viaje} />
             <div className="mt-6 flex flex-wrap justify-center gap-3">

@@ -8,18 +8,20 @@ import ConfirmModal from '../../../../components/ui/ConfirmModal/ConfirmModal';
 import BoardingPass from '../../components/BoardingPass';
 import EstadoBadge from '../../components/EstadoBadge';
 import ViajeDetalle from '../../components/ViajeDetalle';
-import { descargarBoleto, enviarBoletoPorCorreo } from '../../services/BoletoService';
+import { useParametros } from '../../../../lib/parametros';
+import { useTareas } from '../../../tareas/TareasContext';
 import { cancelarViaje, obtenerViaje } from '../../services/ViajeService';
 import { ViajeReserva, codigoReserva, fechaHora, mensajeError } from '../../utils/ReservaUtil';
 import { btnPeligro, btnPrimario, btnSecundario, btnTexto, titulo } from '../../../../lib/estilos';
 
 // Ruta: /mis-viajes/:id (VIAJERO). Detalle de una reserva; aquí se puede cancelar.
 function MiViajeDetalle() {
+  const { cancelar_horas_antes } = useParametros();
   const { id } = useParams();
   const navigate = useNavigate();
   const [viaje, setViaje] = useState<ViajeReserva | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [nota, setNota] = useState<string | null>(null);
+  const { iniciarTarea } = useTareas();
   const [ocupado, setOcupado] = useState(false);
   const [pidiendo, setPidiendo] = useState(false);
 
@@ -38,7 +40,9 @@ function MiViajeDetalle() {
 
   // Solo se cancela una reserva vigente que aún no salió
   const yaSalio = !!viaje?.tramos[0] && new Date(viaje.tramos[0].salida_estimada).getTime() <= Date.now();
-  const cancelable = !!viaje && (viaje.estado === 'CONFIRMADO' || viaje.estado === 'PENDIENTE') && !yaSalio;
+  // Confirmada: solo hasta N horas antes de la salida (parámetro del administrador)
+  const fueraDePlazo = !!viaje?.tramos[0] && viaje.estado === 'CONFIRMADO' && new Date(viaje.tramos[0].salida_estimada).getTime() - Date.now() < cancelar_horas_antes * 3600000;
+  const cancelable = !!viaje && (viaje.estado === 'CONFIRMADO' || viaje.estado === 'PENDIENTE') && !yaSalio && !fueraDePlazo;
 
   return (
     <Pagina ancho="max-w-[760px]">
@@ -55,17 +59,17 @@ function MiViajeDetalle() {
 
             {viaje.estado === 'CONFIRMADO' && (
               <div className="mb-6 flex flex-wrap gap-3">
-                <button className={btnSecundario} onClick={async () => setNota((await enviarBoletoPorCorreo(viaje.id)).mensaje)}><Mail className="h-4 w-4" /> Enviar a mi correo</button>
-                <button className={btnSecundario} onClick={async () => setNota((await descargarBoleto(viaje.id)).mensaje)}><Download className="h-4 w-4" /> Descargar boleto</button>
+                <button className={btnSecundario} onClick={() => iniciarTarea('CORREO_BOLETO', { id_viaje: viaje.id })}><Mail className="h-4 w-4" /> Enviar a mi correo</button>
+                <button className={btnSecundario} onClick={() => iniciarTarea('PDF_BOLETO', { id_viaje: viaje.id })}><Download className="h-4 w-4" /> Descargar boleto</button>
               </div>
             )}
-            {nota && <div className="mb-6"><Aviso tipo="info">{nota}</Aviso></div>}
             <ViajeDetalle viaje={viaje} />
             {error && <div className="mb-4"><Aviso tipo="error">{error}</Aviso></div>}
             <div className="flex flex-wrap gap-3">
               {viaje.estado === 'PENDIENTE' && !yaSalio && <button className={btnPrimario} onClick={() => navigate(`/resumen/${viaje.id}`)}>Continuar reserva</button>}
               {cancelable && <button className={btnPeligro} disabled={ocupado} onClick={() => setPidiendo(true)}>Cancelar reserva</button>}
             </div>
+            {fueraDePlazo && !yaSalio && <p className="mt-3 text-[0.85rem] text-tinta-suave">Las reservas se pueden cancelar hasta {cancelar_horas_antes} {cancelar_horas_antes === 1 ? 'hora' : 'horas'} antes de la salida.</p>}
           </>
         )}
       </div>
